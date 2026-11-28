@@ -1,0 +1,7 @@
+{
+  "nodo_id": 1,
+  "topico": "pruebas/correr_pruebas.sh",
+  "lineas": [
+    {"nodo_id": 1, "seq": 900001, "timestamp": "2026-11-26T20:00:00Z", "sync": true, "temp": 9.9}
+  ]
+}

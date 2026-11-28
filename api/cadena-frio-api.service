@@ -1,0 +1,29 @@
+# Ejemplo de servicio systemd para la API (servidor del Tec, Linux).
+# Ajusta User y las rutas (aquí se asume el repo en /home/USUARIO/cadena_frio_iot).
+# Antes: crear el venv una vez con  bash api/iniciar_api.sh  (o python3 -m venv + pip install -r).
+#
+# Instalar:
+#   sudo cp api/cadena-frio-api.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now cadena-frio-api
+# Ver logs:   journalctl -u cadena-frio-api -f
+# Reiniciar (p. ej. después de cambiar ENVIO_ID en api/.env):
+#   sudo systemctl restart cadena-frio-api
+
+[Unit]
+Description=API Cadena de Frio IoT (FastAPI + MySQL)
+After=network-online.target mysql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=USUARIO
+WorkingDirectory=/home/USUARIO/cadena_frio_iot/api
+# La configuración (DB_*, API_KEY, ENVIO_ID, CORS_ORIGINS) la lee la app de api/.env
+ExecStart=/home/USUARIO/cadena_frio_iot/api/.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

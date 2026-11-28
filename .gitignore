@@ -1,0 +1,26 @@
+# Secretos: ningún .env se sube (los .env.example sí)
+**/.env
+**/.env.*
+!**/.env.example
+*.env
+
+# Entornos virtuales de Python
+**/.venv/
+**/venv/
+**/env/
+
+# Python / pruebas
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Logs y resultados
+*.log
+pruebas/resultados_*.txt
+
+# Firmware: credenciales Wi-Fi y prefijo real
+firmware/thermaguard_nodo/config.h
+
+# macOS / Windows
+.DS_Store
+Thumbs.db

@@ -24,3 +24,6 @@ firmware/thermaguard_nodo/config.h
 # macOS / Windows
 .DS_Store
 Thumbs.db
+
+# PIDs del plan B (iniciar_en_segundo_plano.sh)
+*.pid

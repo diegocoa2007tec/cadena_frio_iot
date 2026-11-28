@@ -4,6 +4,8 @@ Monitoreo de un contenedor de vacunas (2 a 8 °C). Cinco nodos ESP8266 publican 
 
 Requisito del profesor: **solo la API se conecta a MySQL**, y se tiene que poder demostrar (ver [1.2](#12-cómo-demostrar-que-solo-la-api-toca-mysql)).
 
+**Despliegue en el servidor del Tec paso a paso (Windows o Linux, comandos para teclear a mano): [DESPLIEGUE_SERVIDOR.md](DESPLIEGUE_SERVIDOR.md).**
+
 ## Índice
 
 1. [Qué es y arquitectura](#1-qué-es-y-arquitectura)

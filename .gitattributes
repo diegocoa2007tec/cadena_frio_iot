@@ -1,0 +1,4 @@
+# Finales de linea: .cmd con CRLF (cmd.exe falla con etiquetas y LF), .sh con LF (bash falla con CRLF)
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.sh  text eol=lf

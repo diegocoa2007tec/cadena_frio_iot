@@ -4,7 +4,8 @@
 #
 # Requisitos: la API corriendo en 127.0.0.1:8000 con ENVIO_ID=ENV-PRUEBAS,
 # sql/01_esquema.sql y sql/02_seed.sql ya corridos por el admin, y en el
-# servidor: bash, curl, python3 y el cliente `mysql`.
+# servidor: bash, curl, Python 3 (python3, python o py -3) y el cliente `mysql`.
+# En Windows se corre con Git Bash (ver DESPLIEGUE_SERVIDOR.md, paso 9).
 #
 # Uso (desde cualquier carpeta):   bash pruebas/correr_pruebas.sh
 #   API_URL=http://127.0.0.1:8000 bash pruebas/correr_pruebas.sh
@@ -53,8 +54,8 @@ leer_env() {
   printf '%s' "$v"
 }
 
-json() { # json "<texto>" "ruta.con.puntos"
-  python3 - "$1" "$2" <<'PY'
+json() { # json "<texto>" "ruta.con.puntos"   (tr quita el \r que agrega Python en Windows)
+  "${PY[@]}" - "$1" "$2" <<'PY' | tr -d '\r'
 import json, sys
 try:
     d = json.loads(sys.argv[1])
@@ -76,18 +77,27 @@ http() { # metodo ruta [archivo_json] [con_llave=si|no]
 }
 
 sql() { # imprime el resultado en formato tabla (para evidencia)
-  mysql -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" "$DB_NAME" --table -e "$1"
+  "$MYSQL" -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" "$DB_NAME" --table -e "$1"
 }
 sql_valor() { # un solo valor, sin encabezados
-  mysql -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" "$DB_NAME" -N -B -e "$1" 2>/dev/null | head -n 1
+  "$MYSQL" -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" "$DB_NAME" -N -B -e "$1" 2>/dev/null | head -n 1 | tr -d '\r'
 }
 
 # ------------------------------------------------------------------ 0. preparación
 titulo "Pruebas de la API  $(date -u +%Y-%m-%dT%H:%M:%SZ)  ->  $SALIDA"
 
-for c in curl python3; do
-  command -v "$c" >/dev/null || { echo "ERROR: falta el comando $c"; exit 1; }
+command -v curl >/dev/null || { echo "ERROR: falta el comando curl"; exit 1; }
+# Python: el primero que funcione de python3, python o py -3 (en Windows/Git Bash
+# python3 puede no existir o ser el atajo de la Microsoft Store, que no sirve).
+PY=()
+for cand in "python3" "python" "py -3"; do
+  read -r -a partes <<< "$cand"
+  if command -v "${partes[0]}" >/dev/null 2>&1 && "${partes[@]}" -c "import sys" >/dev/null 2>&1; then
+    PY=("${partes[@]}"); break
+  fi
 done
+[ "${#PY[@]}" -gt 0 ] || { echo "ERROR: no encuentro Python (probé python3, python y py -3)"; exit 1; }
+echo "Python: ${PY[*]}"
 [ -f "$API_ENV" ] || { echo "ERROR: no existe $API_ENV"; exit 1; }
 
 DB_HOST="$(leer_env DB_HOST)"; DB_PORT="$(leer_env DB_PORT)"; DB_NAME="$(leer_env DB_NAME)"
@@ -109,7 +119,14 @@ fi
 [ -n "$API_KEY" ] || { echo "ALTO: API_KEY está vacía en api/.env"; exit 1; }
 
 CON_MYSQL=1
+MYSQL=mysql
 if ! command -v mysql >/dev/null; then
+  # Windows (Git Bash): el cliente suele estar en Program Files y no en el PATH
+  for m in "/c/Program Files/MySQL/MySQL Server "*/bin/mysql.exe; do
+    [ -f "$m" ] && MYSQL="$m"
+  done
+fi
+if ! command -v "$MYSQL" >/dev/null; then
   CON_MYSQL=0
   echo "AVISO: no hay cliente mysql; se omiten las revisiones con SELECT (solo se prueba la API)."
 fi
@@ -248,11 +265,11 @@ http GET /api/health "" no
 chequeo "P5 GET /api/health" "200" "$CODIGO"
 http GET /api/nodos/ultima "" no
 echo "  GET /api/nodos/ultima -> HTTP $CODIGO"
-echo "$CUERPO" | python3 -m json.tool 2>/dev/null || echo "$CUERPO"
+echo "$CUERPO" | "${PY[@]}" -m json.tool 2>/dev/null || echo "$CUERPO"
 chequeo "P5 GET /api/nodos/ultima" "200" "$CODIGO"
 http GET "/api/mediciones?nodo_id=1&limite=10" "" no
 echo "  GET /api/mediciones?nodo_id=1&limite=10 -> HTTP $CODIGO (total=$(json "$CUERPO" total))"
-echo "$CUERPO" | python3 -m json.tool 2>/dev/null || echo "$CUERPO"
+echo "$CUERPO" | "${PY[@]}" -m json.tool 2>/dev/null || echo "$CUERPO"
 chequeo "P5 GET /api/mediciones?nodo_id=1" "200" "$CODIGO"
 chequeo "P5 la más reciente de nodo 1 es del envío de pruebas" "ENV-PRUEBAS" "$(json "$CUERPO" envio)"
 

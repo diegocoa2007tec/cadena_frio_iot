@@ -17,7 +17,7 @@ Guía para quien va a instalar la **API** y el **suscriptor** en el servidor del
 1. `<API_KEY>`: la llave que comparten la API y el suscriptor.
 2. `<CLAVE>`: la clave del prefijo de tópicos (va en `TOPIC_PREFIX` y `MQTT_CLIENT_ID`).
 3. `<CONTRASENA_MYSQL>`: la contraseña del usuario `mcu` de MySQL.
-4. Acceso al repositorio privado `https://github.com/diegocoa2007/cadena_frio_iot`: o que te agregue como colaborador (necesita tu usuario de GitHub), o que te mande un token de solo lectura (ver paso 2).
+4. Acceso al repositorio privado `https://github.com/diegocoa2007tec/cadena_frio_iot`: o que te agregue como colaborador (necesita tu usuario de GitHub), o que te mande un token de solo lectura (ver paso 2).
 
 Bien si: tienes los tres valores y el acceso antes de sentarte en el servidor.
 
@@ -86,15 +86,15 @@ Hay dos formas de tener permiso. Elige una con Diego.
 
 ```powershell
 cd C:\
-git clone https://github.com/diegocoa2007/cadena_frio_iot.git
+git clone https://github.com/diegocoa2007tec/cadena_frio_iot.git
 cd C:\cadena_frio_iot
 ```
 
 - Opción A: se abre una ventana de **Git Credential Manager**; elige "Sign in with your browser" e inicia sesión con tu cuenta de GitHub.
-- Opción B: en esa ventana elige la pestaña **Token** y pega el token. Si prefieres que no se guarde en el servidor, en lugar del `git clone` de arriba usa este; git te pide `Username` (escribe `diegocoa2007`) y `Password` (pega el token con clic derecho; no se ve al pegar, es normal):
+- Opción B: en esa ventana elige la pestaña **Token** y pega el token. Si prefieres que no se guarde en el servidor, en lugar del `git clone` de arriba usa este; git te pide `Username` (escribe `diegocoa2007tec`) y `Password` (pega el token con clic derecho; no se ve al pegar, es normal):
 
 ```powershell
-git -c credential.helper= clone https://github.com/diegocoa2007/cadena_frio_iot.git
+git -c credential.helper= clone https://github.com/diegocoa2007tec/cadena_frio_iot.git
 ```
 
 Bien si: termina con `Resolving deltas: 100%` y existe la carpeta `C:\cadena_frio_iot`.
@@ -108,11 +108,11 @@ Si usaste la Opción A en un servidor compartido, al terminar todo borra tu sesi
 
 ```bash
 cd ~
-git -c credential.helper= clone https://github.com/diegocoa2007/cadena_frio_iot.git
+git -c credential.helper= clone https://github.com/diegocoa2007tec/cadena_frio_iot.git
 cd ~/cadena_frio_iot
 ```
 
-Git pide `Username` (tu usuario de GitHub en la Opción A, o `diegocoa2007` con token) y `Password` (en la Opción A, un token tuyo; en la B, el token de Diego). Lo que pegas no se ve; es normal. Con `-c credential.helper=` no queda guardado.
+Git pide `Username` (tu usuario de GitHub en la Opción A, o `diegocoa2007tec` con token) y `Password` (en la Opción A, un token tuyo; en la B, el token de Diego). Lo que pegas no se ve; es normal. Con `-c credential.helper=` no queda guardado.
 
 Bien si: termina con `Resolving deltas: 100%`. Si dice `Authentication failed`, revisa lo mismo que en Windows.
 

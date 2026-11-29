@@ -2,6 +2,7 @@
 **/.env
 **/.env.*
 !**/.env.example
+!**/.env.*.example
 *.env
 
 # Entornos virtuales de Python
@@ -27,3 +28,6 @@ Thumbs.db
 
 # PIDs del plan B (iniciar_en_segundo_plano.sh)
 *.pid
+
+# Contrato v3: trae el TOPIC_PREFIX real, no se sube
+docs/contrato_v3.pdf

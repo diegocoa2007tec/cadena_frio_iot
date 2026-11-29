@@ -122,3 +122,10 @@ def rango_seq(lineas: List[Dict[str, Any]]) -> str:
         return "seq=?"
     lo, hi = min(seqs), max(seqs)
     return "seq=%d" % lo if lo == hi else "seq=%d–%d" % (lo, hi)
+
+
+def partir_en_tandas(lineas: List[Dict[str, Any]], tamano: int = 200) -> List[List[Dict[str, Any]]]:
+    """Parte la lista en trozos de `tamano` (el último puede ser menor), en el mismo orden."""
+    if tamano < 1:
+        raise ValueError("tamano debe ser >= 1")
+    return [lineas[i:i + tamano] for i in range(0, len(lineas), tamano)]

@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .catalogo import catalogo
 from .config import obtener_config
 from .db import conectar
-from .rutas import alarmas, consultas, estado, telemetria
+from .rutas import alarmas, consultas, dashboard, estado, telemetria
 
 log = logging.getLogger("api")
 
@@ -76,7 +76,8 @@ app = FastAPI(
         {"name": "Telemetría", "description": "Entrada de datos de los nodos"},
         {"name": "Alarmas", "description": "Alarmas generadas por los nodos (fase 2)"},
         {"name": "Estado de nodos", "description": "Latidos y LWT de los nodos (fase 2)"},
-        {"name": "Consultas", "description": "Lectura para el dashboard"},
+        {"name": "Consultas", "description": "Lectura para el dashboard (GET abiertos, envío activo, "
+                                             "horas UTC con Z)"},
         {"name": "Salud", "description": "Estado de la API y de la base"},
     ],
 )
@@ -92,3 +93,4 @@ app.include_router(telemetria.router, prefix="/api")
 app.include_router(alarmas.router, prefix="/api")
 app.include_router(estado.router, prefix="/api")
 app.include_router(consultas.router, prefix="/api")
+app.include_router(dashboard.router, prefix="/api")

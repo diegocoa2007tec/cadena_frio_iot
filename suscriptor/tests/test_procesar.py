@@ -9,12 +9,19 @@ PREFIJO = "pruebas-x9/cadenafrio/v1/contenedor_01"
 
 
 class APIFalsa:
+    """status: un código fijo, o una lista de códigos por llamada (el último se repite).
+    None en la lista simula a ClienteAPI.enviar devolviendo None (apagado tras 5xx)."""
+
     def __init__(self, status):
         self.status, self.llamadas = status, []
 
     def enviar(self, ruta, cuerpo, contexto=""):
         self.llamadas.append((ruta, cuerpo))
-        return Respuesta(self.status, '{"insertadas":1}')
+        if isinstance(self.status, list):
+            st = self.status[min(len(self.llamadas), len(self.status)) - 1]
+        else:
+            st = self.status
+        return None if st is None else Respuesta(st, '{"insertadas":1}')
 
 
 def hacer(status):

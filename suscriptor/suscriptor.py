@@ -8,6 +8,8 @@ Garantía de entrega (QoS 1 + manual_ack):
   - Un hilo trabajador hace el POST a la API con reintentos.
   - El PUBACK (client.ack(mid, qos)) se manda solo cuando la API responde 2xx
     o un 4xx definitivo distinto de 401 (que se loguea como ERROR con el payload completo; el 401 se reintenta).
+  - Un bloque de telemetría con más de 200 líneas válidas se manda en tandas de
+    200 POST; el PUBACK sale solo si todas las tandas tuvieron respuesta.
   - Si el proceso se cae antes, el broker reentrega el mensaje gracias a la
     sesión persistente (clean_session=False + client_id fijo).
 
@@ -38,6 +40,7 @@ from cliente_api import ClienteAPI, Respuesta
 log = logging.getLogger("suscriptor")
 
 RUTAS = {"telemetria": "/api/telemetria", "alarma": "/api/alarmas", "estado": "/api/estado"}
+TAMANO_TANDA = 200  # máximo de líneas por POST que acepta /api/telemetria (contrato v3)
 
 
 # ---------------------------------------------------------------- logging
@@ -184,20 +187,43 @@ class Suscriptor:
             if not res.validas:
                 log.warning("%s | nodo=%d | sin lineas validas; no se envia", m.topico, nodo)
                 return True
-            cuerpo = {"nodo_id": nodo, "lineas": res.validas}
-            etiqueta = parseo.rango_seq(res.validas)
-        else:
-            obj, motivo = parseo.parsear_evento(m.payload, nodo)
-            if obj is None:
-                log.warning("%s | nodo=%d | %s rechazado: %s | payload: %s", m.topico, nodo,
-                            tipo, motivo, m.payload.decode("utf-8", "replace"))
-                return True
-            cuerpo = obj
-            etiqueta = ("aseq=%s" % obj.get("aseq")) if tipo == "alarma" else \
-                       ("estado=%s" % obj.get("estado"))
+            return self._enviar_telemetria(m.topico, nodo, res.validas)
 
+        obj, motivo = parseo.parsear_evento(m.payload, nodo)
+        if obj is None:
+            log.warning("%s | nodo=%d | %s rechazado: %s | payload: %s", m.topico, nodo,
+                        tipo, motivo, m.payload.decode("utf-8", "replace"))
+            return True
+        etiqueta = ("aseq=%s" % obj.get("aseq")) if tipo == "alarma" else \
+                   ("estado=%s" % obj.get("estado"))
         prefijo = "%s | nodo=%d | %s" % (m.topico, nodo, etiqueta)
-        r = self.api.enviar(RUTAS[tipo], cuerpo, contexto=prefijo)
+        return self._enviar(RUTAS[tipo], obj, prefijo, tipo)
+
+    def _enviar_telemetria(self, topico: str, nodo: int, validas: list) -> bool:
+        """Manda las líneas válidas en tandas de TAMANO_TANDA (la API acepta 1..200).
+
+        Solo devuelve True (ack) si todas las tandas tuvieron respuesta (2xx o 4xx
+        definitivo). Si una tanda no la tiene (apagado), no se confirma: el broker
+        reentrega el mensaje y las tandas ya guardadas salen como `repetidas`.
+        """
+        tandas = parseo.partir_en_tandas(validas, TAMANO_TANDA)
+        n = len(tandas)
+        for i, lineas in enumerate(tandas, 1):
+            etiqueta = parseo.rango_seq(lineas)
+            if n > 1:
+                etiqueta = "tanda %d/%d | %s" % (i, n, etiqueta)
+            prefijo = "%s | nodo=%d | %s" % (topico, nodo, etiqueta)
+            if not self._enviar(RUTAS["telemetria"], {"nodo_id": nodo, "lineas": lineas},
+                                prefijo, "telemetria"):
+                if i < n:
+                    log.info("%s | quedan %d tanda(s) sin mandar; se reenvia todo el mensaje",
+                             prefijo, n - i)
+                return False
+        return True
+
+    def _enviar(self, ruta: str, cuerpo, prefijo: str, tipo: str) -> bool:
+        """Un POST a la API con su línea de log. False solo si no hubo respuesta (apagado)."""
+        r = self.api.enviar(ruta, cuerpo, contexto=prefijo)
         if r is None:  # apagando: sin ack, el broker lo reentrega después
             log.info("%s | interrumpido por apagado, sin ack", prefijo)
             return False

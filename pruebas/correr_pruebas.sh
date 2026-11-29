@@ -67,6 +67,34 @@ except Exception:
 PY
 }
 
+llaves() { # llaves "<texto>" "ruta.con.puntos|''" llave1 llave2 ...  -> "todas" o "faltan: a,b"
+  "${PY[@]}" - "$@" <<'PY' | tr -d '\r'
+import json, sys
+try:
+    d = json.loads(sys.argv[1])
+    for p in [x for x in sys.argv[2].split(".") if x]:
+        d = d[int(p)] if isinstance(d, list) else d.get(p)
+    if not isinstance(d, dict):
+        print("no es un objeto JSON")
+    else:
+        f = [k for k in sys.argv[3:] if k not in d]
+        print("todas" if not f else "faltan: " + ",".join(f))
+except Exception:
+    print("ERROR_JSON")
+PY
+}
+
+ascendente() { # "si" si las mediciones vienen de la más vieja a la más nueva (ts_nodo)
+  "${PY[@]}" - "$1" <<'PY' | tr -d '\r'
+import json, sys
+try:
+    t = [m["ts_nodo"] for m in json.loads(sys.argv[1])["mediciones"]]
+    print("no se puede saber (%d filas)" % len(t) if len(t) < 2 else ("si" if t == sorted(t) else "no"))
+except Exception:
+    print("ERROR_JSON")
+PY
+}
+
 # HTTP: deja el cuerpo en $CUERPO y el código en $CODIGO
 http() { # metodo ruta [archivo_json] [con_llave=si|no]
   local metodo="$1" ruta="$2" archivo="${3:-}" llave="${4:-si}" args=(-s -o "$TMP/cuerpo" -w '%{http_code}' -X "$metodo")
@@ -183,10 +211,10 @@ if [ "$CON_MYSQL" = 1 ]; then
        WHERE m.id_envio = $ENVIO_SQL AND m.nodo_id = 1 AND m.seq IN (900001, 900002) ORDER BY m.seq, v.id_variable;"
   FILAS_P1="$(sql_valor "SELECT COUNT(*) FROM mediciones WHERE id_envio = $ENVIO_SQL AND nodo_id = 1 AND seq IN (900001, 900002);")"
   chequeo "P1 filas en mediciones" "6" "$FILAS_P1"
-  chequeo "P1 sensores correctos (DHT22 temp/hum, divisor n1 bat)" "6" "$(sql_valor "
+  chequeo "P1 sensores correctos (DHT11/DHT22 temp/hum, divisor n1 bat)" "6" "$(sql_valor "
     SELECT COUNT(*) FROM mediciones m JOIN variables v ON v.id_variable = m.id_variable JOIN sensores s ON s.id_sensor = m.id_sensor
     WHERE m.id_envio = $ENVIO_SQL AND m.nodo_id = 1 AND m.seq IN (900001, 900002)
-      AND s.nodo_id = 1 AND ((v.nombre IN ('temp','hum') AND s.modelo = 'DHT22') OR (v.nombre = 'bat' AND s.modelo = 'Divisor A0'));")"
+      AND s.nodo_id = 1 AND ((v.nombre IN ('temp','hum') AND s.modelo IN ('DHT11','DHT22')) OR (v.nombre = 'bat' AND s.modelo = 'Divisor A0'));")"
   chequeo "P1 ts_nodo en UTC (seq 900001 = 2026-11-26 20:00:00.000)" "2026-11-26 20:00:00.000" "$(sql_valor "
     SELECT ts_nodo FROM mediciones WHERE id_envio = $ENVIO_SQL AND nodo_id = 1 AND seq = 900001 LIMIT 1;")"
 else
@@ -267,11 +295,34 @@ http GET /api/nodos/ultima "" no
 echo "  GET /api/nodos/ultima -> HTTP $CODIGO"
 echo "$CUERPO" | "${PY[@]}" -m json.tool 2>/dev/null || echo "$CUERPO"
 chequeo "P5 GET /api/nodos/ultima" "200" "$CODIGO"
+chequeo "P5 /api/nodos/ultima llaves" "todas" "$(llaves "$CUERPO" "" envio lecturas)"
 http GET "/api/mediciones?nodo_id=1&limite=10" "" no
 echo "  GET /api/mediciones?nodo_id=1&limite=10 -> HTTP $CODIGO (total=$(json "$CUERPO" total))"
 echo "$CUERPO" | "${PY[@]}" -m json.tool 2>/dev/null || echo "$CUERPO"
 chequeo "P5 GET /api/mediciones?nodo_id=1" "200" "$CODIGO"
 chequeo "P5 la más reciente de nodo 1 es del envío de pruebas" "ENV-PRUEBAS" "$(json "$CUERPO" envio)"
+chequeo "P5 /api/mediciones llaves" "todas" "$(llaves "$CUERPO" "" envio total mediciones)"
+chequeo "P5 /api/mediciones en orden ascendente (ts_nodo)" "si" "$(ascendente "$CUERPO")"
+
+# Endpoints del dashboard: 200 y las llaves esperadas (mismas que en correr_pruebas.ps1)
+http GET /api/nodos/estado "" no
+echo "  GET /api/nodos/estado -> HTTP $CODIGO"
+echo "$CUERPO" | "${PY[@]}" -m json.tool 2>/dev/null || echo "$CUERPO"
+chequeo "P5 GET /api/nodos/estado" "200" "$CODIGO"
+chequeo "P5 /api/nodos/estado llaves" "todas" "$(llaves "$CUERPO" "" envio hora_utc en_linea_seg nodos)"
+chequeo "P5 /api/nodos/estado llaves de cada nodo" "todas" "$(llaves "$CUERPO" nodos.0 nodo_id nombre ultimo_estado ultimo_mensaje segundos_desde bat en_linea sin_comunicacion)"
+for ruta in "/api/series?variable=temp&intervalo=minuto" "/api/estados?limite=5" "/api/alarmas?limite=5" "/api/resumen"; do
+  http GET "$ruta" "" no
+  echo "  GET $ruta -> HTTP $CODIGO"
+  echo "$CUERPO" | "${PY[@]}" -m json.tool 2>/dev/null || echo "$CUERPO"
+  chequeo "P5 GET $ruta" "200" "$CODIGO"
+  case "$ruta" in
+    /api/series*)  chequeo "P5 $ruta llaves" "todas" "$(llaves "$CUERPO" "" envio variable unidad intervalo desde hasta series)" ;;
+    /api/estados*) chequeo "P5 $ruta llaves" "todas" "$(llaves "$CUERPO" "" envio total estados)" ;;
+    /api/alarmas*) chequeo "P5 $ruta llaves" "todas" "$(llaves "$CUERPO" "" envio total alarmas)" ;;
+    /api/resumen*) chequeo "P5 $ruta llaves" "todas" "$(llaves "$CUERPO" "" envio hora_utc desde_24h nodos_total nodos_en_linea temp_fuera_rango_24h alarmas_24h ultima_temp)" ;;
+  esac
+done
 
 # ------------------------------------------------------------------ resumen
 titulo "Resumen"

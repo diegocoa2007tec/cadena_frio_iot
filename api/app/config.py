@@ -26,6 +26,8 @@ class Configuracion(BaseSettings):
     envio_id: str = ""
     cors_origins: str = "http://localhost:5173,http://localhost:3000"
     log_level: str = "INFO"
+    # Segundos sin mensajes para que un nodo deje de contar como en línea
+    en_linea_seg: int = 120
 
     @property
     def lista_cors(self) -> List[str]:

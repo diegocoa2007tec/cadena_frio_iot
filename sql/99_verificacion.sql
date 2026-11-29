@@ -12,7 +12,7 @@ SET @envio := (SELECT id_envio FROM envios WHERE codigo = 'ENV-PRUEBAS');
 SELECT @envio AS id_envio_pruebas;
 
 -- Prueba 1: bloque válido (nodo 1, seq 900001 y 900002, temp/hum/bat)
--- Esperado: 6 filas, una por variable, id_sensor 1 (DHT22) para temp/hum y
+-- Esperado: 6 filas, una por variable, id_sensor 1 (DHT11) para temp/hum y
 -- 7 (divisor n1) para bat, horas en UTC.
 SELECT m.id_medicion, m.nodo_id, m.seq, v.nombre AS variable, m.valor, v.unidad,
        m.id_sensor, s.modelo, m.sync, m.ts_nodo, m.ts_recepcion

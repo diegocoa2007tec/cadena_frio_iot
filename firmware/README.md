@@ -1,3 +1,5 @@
+> **OBSOLETO.** Este firmware ya no se usa. Según el contrato de comunicación v3 (sección 9), los nodos usan la **biblioteca ThermaGuard**, que publica en los mismos tópicos y con el mismo formato que espera el servidor (ver la sección 7 del `README.md` principal). Esta carpeta se conserva solo como referencia; no la cargues en los nodos. La distribución de sensores y pines de abajo es la anterior y **no** coincide con la del contrato v3 (sección 3.1 del `README.md` principal).
+
 # Firmware ThermaGuard (NodeMCU ESP8266)
 
 Un solo sketch (`thermaguard_nodo/`) para los nodos 1 a 5. `NODO_ID` en `config.h` elige sensores, tópico y client_id.

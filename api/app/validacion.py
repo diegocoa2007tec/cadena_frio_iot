@@ -3,13 +3,22 @@
 Funciones puras (no tocan la base), para poder probarlas con pytest.
 """
 import json
+import logging
 import math
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
+log = logging.getLogger("api.validacion")
+
 SEQ_MAX = 4294967295  # INT UNSIGNED
+
+# Contrato v3: tipos de alarma y estados acordados. Lo que no esté aquí se
+# guarda igual, pero deja un WARNING en el log.
+TIPOS_ALARMA = ("temperatura", "apertura", "impacto", "orientacion", "bateria", "sin_comunicacion")
+ESTADOS_ACORDADOS = ("en_linea", "desconexion_anormal", "bateria_baja")
+PREFIJO_ACTUANDO = "actuando:"
 
 
 @dataclass(frozen=True)
@@ -329,6 +338,8 @@ def validar_estado(d: Any) -> Dict[str, Any]:
     ts = _ts_opcional(d, errores)
     if errores:
         raise RechazoLinea("; ".join(errores))
+    if estado not in ESTADOS_ACORDADOS and not estado.startswith(PREFIJO_ACTUANDO):
+        log.warning("estado fuera del contrato v3 nodo=%s estado=%r (se guarda igual)", nodo, estado)
     return {"nodo_id": nodo, "estado": estado, "seq": seq, "pendientes": pendientes,
             "deriva_s": deriva, "bat": bat, "sync": sync, "ts_nodo": ts}
 

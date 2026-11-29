@@ -1,132 +1,115 @@
-# Despliegue en el servidor del Tec, paso a paso
+# Despliegue en el servidor del Tec, paso a paso (Windows 11)
 
-Guía para quien va a instalar la **API** y el **suscriptor** en el servidor del Tec tecleando los comandos a mano, sin conocer el proyecto. En el servidor ya está MySQL (base `iot`, usuario `mcu`). La API escucha solo en `127.0.0.1:8000` y el suscriptor se conecta a `broker.hivemq.com:1883`.
+Guía para quien va a instalar la **API** y el **suscriptor** en el servidor del Tec tecleando los comandos a mano, sin conocer el proyecto. El servidor es **Windows 11** y ya tiene MySQL (base `iot`, usuario `mcu`). La API escucha solo en `127.0.0.1:8000` y el suscriptor se conecta a `broker.hivemq.com:1883`.
+
+El camino principal **no necesita git, ni bash, ni ser administrador**: el código llega en un zip por Escritorio remoto y los dos programas corren en dos ventanas de PowerShell.
 
 **Cómo leer esta guía**
 
-- Cada paso trae dos columnas de trabajo: **Windows** y **Linux**. En el paso 1 sabrás cuál es la tuya; a partir de ahí sigue **solo esa**.
-- En Windows, cada bloque dice si se teclea en **PowerShell** o en **cmd** (Símbolo del sistema). Si no sabes cuál tienes abierta: PowerShell muestra `PS C:\...>` al inicio de la línea; cmd muestra solo `C:\...>`.
-- Teclea **un comando por línea** y presiona Enter después de cada uno. Espera a que termine antes de escribir el siguiente.
+- Todo se teclea en **PowerShell** (menú Inicio, escribe `PowerShell`, Enter). PowerShell muestra `PS C:\...>` al inicio de la línea.
+- Teclea **un comando por línea** y presiona Enter después de cada uno. Espera a que termine antes de escribir el siguiente. Debajo de cada comando dice **qué debe verse**.
 - Lo que va entre `< >` (por ejemplo `<API_KEY>`) es un valor secreto que te pasa Diego por privado. Se reemplaza **completo, incluidos los signos `<` y `>`**.
 - Nunca copies estos valores secretos en un chat de grupo, en una captura de pantalla ni en un archivo que se suba a GitHub.
+- En PowerShell, `curl` a secas no es curl: escribe siempre **`curl.exe`**.
 
 ---
 
-## Paso 0. Qué pedirle antes a Diego (por mensaje privado)
+## Paso 0. Qué pedirle a Diego (por mensaje privado)
 
 1. `<API_KEY>`: la llave que comparten la API y el suscriptor.
-2. `<CLAVE>`: la clave del prefijo de tópicos (va en `TOPIC_PREFIX` y `MQTT_CLIENT_ID`).
-3. `<CONTRASENA_MYSQL>`: la contraseña del usuario `mcu` de MySQL.
-4. Acceso al repositorio privado `https://github.com/diegocoa2007tec/cadena_frio_iot`: o que te agregue como colaborador (necesita tu usuario de GitHub), o que te mande un token de solo lectura (ver paso 2).
+2. `<CONTRASENA_MYSQL>`: la contraseña del usuario `mcu` de MySQL.
+3. El **contrato v3** (`contrato_v3.pdf`). De ahí salen `<TOPIC_PREFIX>` (tiene la forma `thermaguard-XXXX/...`) y `<CLIENT_ID_SUSCRIPTOR>` (el client_id del suscriptor, `thermaguard-XXXX-...`). Ese PDF no está en GitHub ni en el zip.
+4. El zip **`thermaguard_servidor.zip`** con el código (no trae ningún `.env`).
 
-Bien si: tienes los tres valores y el acceso antes de sentarte en el servidor.
+Bien si: tienes los cuatro antes de sentarte en el servidor.
 
 ---
 
-## Paso 1. Saber qué sistema es el servidor y tener git y Python 3.9+
+## Paso 1. Instalar Python (si no está)
 
-Si la app de escritorio remoto te muestra un escritorio con menú Inicio, es **Windows**. Si solo ves una consola negra, teclea:
-
-```
-uname -a
-```
-
-- Si responde algo con `Linux`: es **Linux**.
-- Si dice que `uname` no se reconoce: es **Windows** (confírmalo con `ver`).
-
-### Windows (PowerShell)
-
-Abre PowerShell (menú Inicio, escribe `PowerShell`, Enter) y revisa:
+Revisa primero:
 
 ```powershell
-git --version
 py --version
 ```
 
-Bien si: sale `git version 2.x` y `Python 3.9` o mayor (por ejemplo `Python 3.12.7`).
+Bien si: sale `Python 3.9` o mayor (por ejemplo `Python 3.12.7`). Si sale eso, salta al paso 2.
 
-Si alguno no se reconoce, instálalo:
+Si dice que `py` no se reconoce, prueba:
 
 ```powershell
-winget install Git.Git
-winget install Python.Python.3.12
+python --version
 ```
 
-- Después de instalar, **cierra PowerShell y ábrelo de nuevo** (si no, no encuentra los comandos nuevos) y repite `git --version` y `py --version`.
-- Si `winget` no existe (pasa en Windows Server), descarga los instaladores de https://git-scm.com/download/win y https://www.python.org/downloads/windows/. En el de Python marca **"Add python.exe to PATH"** y, en "Customize installation", **"Install Python for all users"**.
-- Si `py` no se reconoce pero `python --version` sí da 3.9 o mayor, también sirve.
-- Si `python` abre la Microsoft Store, ese no es Python real: usa `py` o ve al paso 12.
+Si da 3.9 o mayor, también sirve. Si abre la Microsoft Store o no se reconoce, instálalo:
 
-### Linux (bash)
+1. En el navegador del servidor abre https://www.python.org/downloads/windows/ y descarga el instalador de **Windows (64-bit)** de la versión 3.12.
+2. Ábrelo. En la primera pantalla **marca "Add python.exe to PATH"** (abajo).
+3. Si no eres administrador, **desmarca** "Use admin privileges when installing py.exe". Clic en **Install Now** (se instala solo para tu usuario, sin administrador).
+4. Al terminar, **cierra PowerShell y ábrelo de nuevo** (si no, no encuentra Python) y repite:
 
-```bash
-git --version
-python3 --version
+```powershell
+py --version
 ```
 
-Bien si: `git version 2.x` y `Python 3.9` o mayor. Si falta algo (Debian/Ubuntu, pide tu contraseña):
-
-```bash
-sudo apt update
-sudo apt install git python3-venv curl netcat-openbsd
-```
-
-Si no tienes `sudo`, pídele al admin del servidor que instale esos paquetes.
+Bien si: `Python 3.12.x`.
 
 ---
 
-## Paso 2. Clonar el repo privado
+## Paso 2. Copiar el zip y extraerlo en `C:\cadena_frio_iot`
 
-Hay dos formas de tener permiso. Elige una con Diego.
-
-- **Opción A, colaborador:** Diego te agrega en GitHub > el repo > Settings > Collaborators > Add people. Te llega un correo; **acepta la invitación** con tu cuenta de GitHub.
-- **Opción B, token de solo lectura:** Diego crea en GitHub > Settings > Developer settings > Personal access tokens > **Fine-grained tokens** > Generate new token, con: Expiration **7 days**, Repository access **Only select repositories** > `cadena_frio_iot`, Permissions > Repository > **Contents: Read-only**. Te pasa el token por privado. El token **nunca** va dentro de la URL del repo: se pega solo cuando git pide la contraseña.
-
-### Windows (PowerShell)
+1. En tu computadora, copia `thermaguard_servidor.zip` (Ctrl+C en el Explorador).
+2. En la ventana del Escritorio remoto, abre el Explorador, entra al **Escritorio** del servidor y pega (Ctrl+V). El portapapeles de Escritorio remoto copia archivos.
+   - Si pegar no funciona: en la app de Escritorio remoto, antes de conectarte, ve a **Mostrar opciones > Recursos locales > Más... > Unidades** y marca tu disco. En el servidor aparece en el Explorador como "C en TU-PC"; copia el zip de ahí al Escritorio.
+3. En PowerShell:
 
 ```powershell
-cd C:\
-git clone https://github.com/diegocoa2007tec/cadena_frio_iot.git
+cd $HOME\Desktop
+```
+
+```powershell
+dir thermaguard_servidor.zip
+```
+
+Bien si: aparece el archivo con su tamaño. (Si tu Escritorio está en OneDrive, usa `cd $HOME\OneDrive\Desktop` o `cd $HOME\OneDrive\Escritorio`.)
+
+```powershell
+Expand-Archive thermaguard_servidor.zip C:\cadena_frio_iot
+```
+
+Bien si: no imprime nada (o una barra de progreso) y vuelve el `PS ...>`.
+
+```powershell
 cd C:\cadena_frio_iot
 ```
 
-- Opción A: se abre una ventana de **Git Credential Manager**; elige "Sign in with your browser" e inicia sesión con tu cuenta de GitHub.
-- Opción B: en esa ventana elige la pestaña **Token** y pega el token. Si prefieres que no se guarde en el servidor, en lugar del `git clone` de arriba usa este; git te pide `Username` (escribe `diegocoa2007tec`) y `Password` (pega el token con clic derecho; no se ve al pegar, es normal):
-
 ```powershell
-git -c credential.helper= clone https://github.com/diegocoa2007tec/cadena_frio_iot.git
+dir
 ```
 
-Bien si: termina con `Resolving deltas: 100%` y existe la carpeta `C:\cadena_frio_iot`.
+Bien si: se ven **directamente** las carpetas `api`, `suscriptor`, `sql`, `pruebas`, `firmware` y los archivos `README.md`, `DESPLIEGUE_SERVIDOR.md`, `instalar_servicios_windows.cmd`. El zip no trae una carpeta raíz, así que **no** debe haber un `C:\cadena_frio_iot\cadena_frio_iot`.
+
 Si no:
-- `Access denied` al hacer `cd C:\` o al clonar: usa tu carpeta personal: `cd $HOME` y sigue la guía cambiando `C:\cadena_frio_iot` por `$HOME\cadena_frio_iot`.
-- `Repository not found` o `Authentication failed`: no aceptaste la invitación, o el token no tiene acceso a ese repo, o ya caducó. Pídele a Diego que lo revise.
-
-Si usaste la Opción A en un servidor compartido, al terminar todo borra tu sesión: Panel de control > Administrador de credenciales > Credenciales de Windows > `git:https://github.com` > Quitar.
-
-### Linux (bash)
-
-```bash
-cd ~
-git -c credential.helper= clone https://github.com/diegocoa2007tec/cadena_frio_iot.git
-cd ~/cadena_frio_iot
-```
-
-Git pide `Username` (tu usuario de GitHub en la Opción A, o `diegocoa2007tec` con token) y `Password` (en la Opción A, un token tuyo; en la B, el token de Diego). Lo que pegas no se ve; es normal. Con `-c credential.helper=` no queda guardado.
-
-Bien si: termina con `Resolving deltas: 100%`. Si dice `Authentication failed`, revisa lo mismo que en Windows.
+- `Access denied` al crear `C:\cadena_frio_iot`: usa tu carpeta personal: `Expand-Archive thermaguard_servidor.zip $HOME\cadena_frio_iot` y en toda la guía cambia `C:\cadena_frio_iot` por `$HOME\cadena_frio_iot`.
+- Ya existe `C:\cadena_frio_iot` de antes: no lo sobrescribas aquí; usa el paso 11 (actualizar).
 
 ---
 
-## Paso 3. Crear `api/.env` y `suscriptor/.env`
+## Paso 3. Crear `api\.env` y `suscriptor\.env`
 
-Son los archivos con los secretos. No se suben a GitHub (están en `.gitignore`).
-
-### Windows (PowerShell, dentro de `C:\cadena_frio_iot`)
+Son los archivos con los secretos. No están en el zip ni en GitHub. Todo en `C:\cadena_frio_iot`:
 
 ```powershell
 copy api\.env.example api\.env
+```
+
+```powershell
 copy suscriptor\.env.example suscriptor\.env
+```
+
+Bien si: no imprime nada.
+
+```powershell
 notepad api\.env
 ```
 
@@ -142,6 +125,7 @@ API_KEY=<API_KEY>
 ENVIO_ID=ENV-PRUEBAS
 CORS_ORIGINS=http://localhost:5173,http://localhost:3000
 LOG_LEVEL=INFO
+EN_LINEA_SEG=120
 ```
 
 Cierra el Bloc de notas y abre el del suscriptor:
@@ -155,8 +139,8 @@ MQTT_HOST=broker.hivemq.com
 MQTT_PORT=1883
 MQTT_USER=
 MQTT_PASSWORD=
-MQTT_CLIENT_ID=thermaguard-<CLAVE>-suscriptor
-TOPIC_PREFIX=thermaguard-<CLAVE>/cadenafrio/v1/contenedor_01
+MQTT_CLIENT_ID=<CLIENT_ID_SUSCRIPTOR>
+TOPIC_PREFIX=<TOPIC_PREFIX>
 API_URL=http://localhost:8000
 API_KEY=<API_KEY>
 ```
@@ -164,111 +148,72 @@ API_KEY=<API_KEY>
 Reglas:
 - Sin espacios alrededor del `=` y sin comillas.
 - `API_KEY` tiene que ser **idéntica** en los dos archivos.
-- `<CLAVE>` es la misma en `MQTT_CLIENT_ID` y en `TOPIC_PREFIX`. `TOPIC_PREFIX` no lleva `/` al final.
+- `<TOPIC_PREFIX>` y `<CLIENT_ID_SUSCRIPTOR>` se copian tal cual del contrato v3. `TOPIC_PREFIX` no lleva `/` al final.
 - `MQTT_USER` y `MQTT_PASSWORD` se quedan vacíos (el broker es público).
+- `EN_LINEA_SEG` es opcional (segundos sin mensajes para que el dashboard marque un nodo como fuera de línea).
 
-**Cuidado con el Bloc de notas:** si usas "Guardar como", en "Tipo" elige **"Todos los archivos (\*.\*)"**; si no, el archivo queda como `.env.txt` y el programa no lo encuentra. Revisa los nombres:
-
-```powershell
-dir -Force api
-dir -Force suscriptor
-```
-
-(En cmd es `dir /a api` y `dir /a suscriptor`.)
-
-Bien si: aparece `.env` (además de `.env.example`) en cada carpeta y **no** aparece `.env.txt`.
-Si aparece `.env.txt`, renómbralo:
+**Cuidado con el Bloc de notas:** si usas "Guardar como", en "Tipo" elige **"Todos los archivos (\*.\*)"**; si no, el archivo queda como `.env.txt` y el programa no lo encuentra. Revisa:
 
 ```powershell
-ren api\.env.txt .env
+dir -Force api\.env, suscriptor\.env
 ```
 
-### Linux (bash, dentro de `~/cadena_frio_iot`)
+Bien si: salen los dos archivos con nombre `.env`.
+Si dice que no encuentra alguno, busca el `.txt`:
 
-```bash
-cp api/.env.example api/.env
-cp suscriptor/.env.example suscriptor/.env
-nano api/.env
+```powershell
+dir -Force api, suscriptor -Filter *.txt
 ```
 
-Deja el mismo contenido que en Windows (arriba). En `nano`: **Ctrl+O**, Enter para guardar, **Ctrl+X** para salir. Luego:
+Si aparece `.env.txt`, renómbralo (cambia `api` por `suscriptor` si es ese):
 
-```bash
-nano suscriptor/.env
-chmod 600 api/.env suscriptor/.env
-ls -la api suscriptor
+```powershell
+Rename-Item api\.env.txt .env
 ```
-
-Bien si: `ls -la` muestra `.env` en las dos carpetas con permisos `-rw-------`.
 
 ---
 
-## Paso 4. Crear los entornos virtuales e instalar dependencias
+## Paso 4. Verificar MySQL (solo lectura)
 
-Los ayudantes del paso 7 lo hacen solos la primera vez, así que **este paso es opcional**. Hazlo a mano si quieres ver los errores de instalación por separado. Necesita internet (descarga de pypi.org).
+Este comando solo **lee**. Te pide la contraseña: escribe `<CONTRASENA_MYSQL>` (no se ve al escribir).
 
-### Windows (PowerShell, en `C:\cadena_frio_iot`)
-
-```powershell
-py -3 -m venv api\.venv
-.\api\.venv\Scripts\python.exe -m pip install -r api\requirements.txt
-py -3 -m venv suscriptor\.venv
-.\suscriptor\.venv\Scripts\python.exe -m pip install -r suscriptor\requirements.txt
-```
-
-(Si `py` no existe, usa `python` en su lugar.)
-
-### Linux (bash, en `~/cadena_frio_iot`)
-
-```bash
-python3 -m venv api/.venv
-api/.venv/bin/python -m pip install -r api/requirements.txt
-python3 -m venv suscriptor/.venv
-suscriptor/.venv/bin/python -m pip install -r suscriptor/requirements.txt
-```
-
-Bien si: cada `pip install` termina con `Successfully installed ...` (o `Requirement already satisfied`).
-Si no:
-- Linux, `ensurepip is not available` o `No module named venv`: falta `python3-venv` (paso 1). Borra la carpeta a medias con `rm -rf api/.venv` y repite.
-- `Could not find a version` o errores de conexión: el servidor no sale a internet o hay un proxy. Avísale a Diego.
-
----
-
-## Paso 5. Verificar MySQL (solo lectura)
-
-Este comando solo **lee** cuántos nodos hay. Te pide la contraseña: escribe `<CONTRASENA_MYSQL>` (no se ve al escribir).
-
-### Windows (PowerShell)
-
-El cliente `mysql.exe` normalmente no está en el PATH. Busca la versión instalada y entra a su carpeta:
+El cliente `mysql.exe` normalmente no está en el PATH. Busca la versión instalada:
 
 ```powershell
 dir "C:\Program Files\MySQL"
-cd "C:\Program Files\MySQL\MySQL Server 8.0\bin"
-.\mysql.exe -u mcu -p iot -e "SELECT COUNT(*) FROM nodos;"
-cd C:\cadena_frio_iot
 ```
 
-Cambia `MySQL Server 8.0` por la carpeta que te haya mostrado el `dir` (por ejemplo `MySQL Server 8.4`). Si es MariaDB, la ruta es parecida a `C:\Program Files\MariaDB 10.11\bin`.
+Bien si: sale una carpeta como `MySQL Server 8.0` (o `8.4`). Entra a su `bin`, cambiando `8.0` por lo que te salió:
 
-### Linux (bash)
+```powershell
+cd "C:\Program Files\MySQL\MySQL Server 8.0\bin"
+```
 
-```bash
-mysql -u mcu -p iot -e "SELECT COUNT(*) FROM nodos;"
+```powershell
+.\mysql.exe -u mcu -p iot -e "SELECT COUNT(*) FROM nodos;"
 ```
 
 Bien si: sale una tablita con `COUNT(*)` = **5**.
+
+```powershell
+.\mysql.exe -u mcu -p iot -e "SELECT COUNT(*) FROM sensor_variable WHERE id_sensor IN (2,5,6);"
+```
+
+Bien si: `0`. Eso quiere decir que la base ya tiene el catálogo del contrato v3. Si sale un número mayor que 0, la base tiene el catálogo viejo y el admin tiene que correr `03_catalogo_v3.sql` (paso 6).
+
+```powershell
+cd C:\cadena_frio_iot
+```
+
 Si no:
-- `Table 'iot.nodos' doesn't exist`: el admin de MySQL todavía no corrió `sql/01_esquema.sql` y `sql/02_seed.sql`. Avísale a Diego; sin eso la API arranca pero no guarda nada.
-- `Access denied for user 'mcu'@'localhost'`: contraseña mal, o `mcu` no entra por `localhost`. Repite agregando `-h 127.0.0.1` después de `mysql` (o `mysql.exe`). Si así sí entra, pon `DB_HOST=127.0.0.1` en `api/.env`.
+- `Table 'iot.nodos' doesn't exist`: el admin de MySQL todavía no corrió `01_esquema.sql` y `02_seed.sql` (paso 6).
+- `Access denied for user 'mcu'@'localhost'`: contraseña mal, o `mcu` no entra por `localhost`. Repite agregando `-h 127.0.0.1` después de `.\mysql.exe`. Si así sí entra, pon `DB_HOST=127.0.0.1` en `api\.env`.
 - `Unknown database 'iot'`: la base tiene otro nombre; pregúntale a Diego.
-- `mysql` no se reconoce (Linux): no hay cliente instalado. Puedes saltarte este paso; la API igual se prueba en el paso 7 con `/api/health`.
+- No existe `C:\Program Files\MySQL`: si es MariaDB, la ruta es parecida a `C:\Program Files\MariaDB 10.11\bin`. Si no hay cliente, salta este paso; la API se prueba en el paso 7 con `/api/health`.
 
 ---
 
-## Paso 6. Probar la salida al broker MQTT
-
-### Windows (PowerShell)
+## Paso 5. Probar la salida al broker MQTT
 
 ```powershell
 Test-NetConnection broker.hivemq.com -Port 1883
@@ -276,37 +221,71 @@ Test-NetConnection broker.hivemq.com -Port 1883
 
 Bien si: al final dice `TcpTestSucceeded : True`.
 
-### Linux (bash)
-
-```bash
-nc -vz broker.hivemq.com 1883
-```
-
-Bien si: dice `succeeded` u `open`.
-
-Si no (False, `timed out` o `refused`): la red del Tec bloquea el puerto 1883 hacia internet. Sin eso el suscriptor no recibe nada. Avísale a Diego y pide al área de TI que permita la salida TCP a `broker.hivemq.com:1883`.
+Si dice `False`: la red del Tec bloquea el puerto 1883 hacia internet. Sin eso el suscriptor no recibe nada. Avísale a Diego y pide al área de TI que permita la salida TCP a `broker.hivemq.com:1883`.
 
 ---
 
-## Paso 7. Probar a mano, en primer plano
+## Paso 6. Lo que corre el admin de MySQL
 
-### Windows (PowerShell)
+Esto lo hace **el administrador de MySQL** (el usuario `mcu` no tiene permisos para crear tablas ni cambiar el catálogo). Pásale estas instrucciones.
 
-Abre **dos** ventanas de PowerShell. En la **ventana 1**:
+- **Base nueva** (no hay tablas): corre `01_esquema.sql` y `02_seed.sql`. `02` ya trae el catálogo del contrato v3.
+- **La base ya existía** (el paso 4 dio 5 nodos, pero el segundo conteo no dio 0): corre **solo** `03_catalogo_v3.sql`. No borra mediciones y se puede correr dos veces.
+
+En PowerShell el `<` no sirve para pasarle un archivo a mysql; se usa `source`. En la carpeta `bin` de MySQL (paso 4), cambiando `<ADMIN>` por el usuario administrador:
+
+```powershell
+.\mysql.exe --default-character-set=utf8mb4 -u <ADMIN> -p iot -e "source C:/cadena_frio_iot/sql/01_esquema.sql"
+```
+
+```powershell
+.\mysql.exe --default-character-set=utf8mb4 -u <ADMIN> -p iot -e "source C:/cadena_frio_iot/sql/02_seed.sql"
+```
+
+```powershell
+.\mysql.exe --default-character-set=utf8mb4 -u <ADMIN> -p iot -e "source C:/cadena_frio_iot/sql/03_catalogo_v3.sql"
+```
+
+(La ruta va con `/`, no con `\`.) Bien si: al final de `03` salen tres resultados: una tabla de **15 filas** (nodo, variable, sensor), ninguna fila en la segunda consulta, y los sensores 2, 5 y 6 con "(retirado 2026-11-28)".
+
+**Después de correr `03`, reinicia la API** (Ctrl+C en su ventana y otra vez `.\api\iniciar_api.cmd consola`, paso 7). Si no se reinicia, la `temp` del nodo 2 sigue saliendo en `ignoradas`.
+
+---
+
+## Paso 7. Arrancar la API y el suscriptor (camino principal, sin administrador)
+
+Se abren **dos ventanas de PowerShell** que se quedan abiertas: una para la API y otra para el suscriptor.
+
+**Ventana 1, la API:**
 
 ```powershell
 cd C:\cadena_frio_iot
+```
+
+```powershell
 .\api\iniciar_api.cmd consola
 ```
 
-La primera vez crea `api\.venv` e instala dependencias (unos minutos). Bien si al final se ve:
+La primera vez crea `api\.venv` e instala dependencias (unos minutos, necesita internet). Bien si al final se ve:
 
 ```
 ... arrancando API: base iot en localhost:3306, ENVIO_ID=ENV-PRUEBAS
 ... Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
 ```
 
-En la **ventana 2** (en PowerShell hay que escribir `curl.exe`, no `curl`):
+**Ventana 2, el suscriptor** (abre otra ventana de PowerShell):
+
+```powershell
+cd C:\cadena_frio_iot
+```
+
+```powershell
+.\suscriptor\iniciar_suscriptor.cmd consola
+```
+
+Bien si se ve `conectado al broker broker.hivemq.com:1883 rc=Success` y `suscrito a <TOPIC_PREFIX>/# ...`.
+
+**Revisar la API** desde una **tercera ventana** (esta sí se puede cerrar después):
 
 ```powershell
 curl.exe http://127.0.0.1:8000/api/health
@@ -315,221 +294,129 @@ curl.exe http://127.0.0.1:8000/api/health
 Bien si responde algo como (en una sola línea):
 
 ```
-{"status":"ok","db":"ok","envio_activo":{"id_envio":...,"codigo":"ENV-PRUEBAS","estado":"..."},"catalogo":{...},"hora_utc":"2026-11-27T18:00:00.000Z"}
+{"status":"ok","db":"ok","envio_activo":{"id_envio":2,"codigo":"ENV-PRUEBAS","estado":"en_transito"},"catalogo":{"cargado":true,"nodos":5,"variables":9,"sensores":15,"detalle":null},"hora_utc":"2026-11-28T18:00:00.000Z"}
 ```
 
-Lo importante: `"db":"ok"` y `"codigo":"ENV-PRUEBAS"`.
+Lo importante: `"db":"ok"`, `"codigo":"ENV-PRUEBAS"` y `"sensores":15` (catálogo v3).
 - `"db":"error"`: la API no entra a MySQL. Revisa `DB_PASSWORD` y prueba `DB_HOST=127.0.0.1` en `api\.env`; luego Ctrl+C en la ventana 1 y vuelve a arrancarla.
-- `"envio_activo":null`: falta el seed (paso 5) o `ENVIO_ID` está mal escrito. `catalogo.detalle` dice qué falta.
+- `"envio_activo":null`: falta el seed (paso 6) o `ENVIO_ID` está mal escrito. `catalogo.detalle` dice qué falta.
+- `"sensores":13` (o distinto de 15): la base tiene el catálogo viejo; paso 6 (`03`) y reiniciar la API.
 - `Failed to connect`: la API no arrancó; mira el error en la ventana 1.
 
-Ahora, en la **ventana 2**, prueba el suscriptor:
+**Detenerlos:** **Ctrl+C** en cada ventana. Si pregunta `¿Desea terminar el trabajo por lotes (S/N)?` (o `Terminate batch job (Y/N)?`), escribe `S` (o `Y`) y Enter.
+
+**Dejarlos corriendo al irte:**
+
+1. Deja **abiertas** las ventanas 1 y 2. No hagas clic dentro de ellas: en la consola de Windows, seleccionar texto **pausa** el programa (el título dice "Seleccionar"). Si pasa, presiona **Esc**.
+2. **Desconecta** el Escritorio remoto: cierra la ventana del Escritorio remoto con la X, o menú Inicio > tu usuario > **Desconectar**. **No** uses "Cerrar sesión": eso cierra las ventanas y detiene todo.
+
+**Revisar que siguen vivos** (al volver a conectarte, en una ventana nueva, en `C:\cadena_frio_iot`):
 
 ```powershell
-cd C:\cadena_frio_iot
-.\suscriptor\iniciar_suscriptor.cmd consola
+curl.exe http://127.0.0.1:8000/api/health
 ```
 
-Bien si se ve `conectado al broker broker.hivemq.com:1883 rc=Success` y `suscrito a thermaguard-<CLAVE>/cadenafrio/v1/contenedor_01/# ...`.
+Bien si: `"db":"ok"`.
 
-Para detenerlos: **Ctrl+C** en cada ventana. Si pregunta `¿Desea terminar el trabajo por lotes (S/N)?` (o `Terminate batch job (Y/N)?`), escribe `S` (o `Y`) y Enter.
-
-### Linux (bash)
-
-Si puedes abrir dos terminales, en la **terminal 1**:
-
-```bash
-cd ~/cadena_frio_iot
-bash api/iniciar_api.sh
+```powershell
+Get-Content suscriptor\suscriptor.log -Tail 10
 ```
 
-En la **terminal 2**:
+Bien si: hay líneas recientes (hora UTC) con `200 {"insertadas":...}` cuando los nodos están publicando. Para verlo en vivo: `Get-Content suscriptor\suscriptor.log -Tail 20 -Wait` (Ctrl+C solo cierra la vista, no detiene nada).
 
-```bash
-curl http://127.0.0.1:8000/api/health
-cd ~/cadena_frio_iot
-bash suscriptor/iniciar_suscriptor.sh
-```
-
-Lo que debe verse y qué hacer si no es igual que en Windows (arriba). **Ctrl+C** detiene cada uno.
-
-Si solo tienes una terminal, salta al paso 8 (plan B) y haz ahí el `curl`.
+Limitaciones: si el servidor se reinicia, o si el Tec cierra las sesiones desconectadas después de un tiempo, se detienen y hay que repetir este paso. Si eso pasa seguido, usa la opción del paso 8.
 
 ---
 
-## Paso 8. Dejarlos corriendo al cerrar la sesión
+## Paso 8. Opción secundaria: tareas programadas (requiere administrador)
 
-Antes: detén las pruebas del paso 7 (Ctrl+C en las dos ventanas). Si quedan corriendo, el puerto 8000 queda ocupado y dos suscriptores con el mismo `MQTT_CLIENT_ID` se desconectan entre sí.
+Solo si tienes una cuenta de administrador. Las tareas arrancan solas al prender el servidor, aunque nadie inicie sesión, y se reinician si se caen.
 
-### Windows, opción A: tareas programadas (necesita administrador)
-
-Arrancan solas al prender el servidor, aunque nadie inicie sesión, y se reinician si se caen.
+Antes: el paso 7 se hizo una vez (crea los `.venv`) y **las dos ventanas del paso 7 están detenidas** (Ctrl+C). Si quedan corriendo, el puerto 8000 queda ocupado y dos suscriptores con el mismo client_id se desconectan entre sí.
 
 1. Menú Inicio, escribe `PowerShell`, **clic derecho > Ejecutar como administrador**.
-2. En esa ventana (PowerShell de administrador):
+2. En esa ventana:
 
 ```powershell
 cd C:\cadena_frio_iot
+```
+
+```powershell
 .\instalar_servicios_windows.cmd
 ```
 
 Bien si: sale dos veces `CORRECTO: se creó correctamente la tarea programada...` (o `SUCCESS: ...`), luego los `schtasks /run` y `Listo.`
-- `ERROR: esta consola no es de administrador`: no abriste PowerShell como administrador (punto 1).
+- `ERROR: esta consola no es de administrador`: no abriste PowerShell como administrador.
 - `ERROR: falta crear los entornos virtuales`: haz primero el paso 7.
 
-**Ver que están vivos** (PowerShell normal, en `C:\cadena_frio_iot`):
+Ver que están vivos (PowerShell normal):
 
 ```powershell
-curl.exe http://127.0.0.1:8000/api/health
 schtasks /query /tn CadenaFrio_API
-schtasks /query /tn CadenaFrio_Suscriptor
-Get-Content suscriptor\suscriptor.log -Tail 20 -Wait
 ```
 
-`schtasks /query` debe decir `En ejecución` (o `Running`). El `Get-Content ... -Wait` se queda mostrando líneas nuevas; **Ctrl+C** solo cierra la vista, no detiene nada. La salida de la API está en `api\api_salida.log` (`Get-Content api\api_salida.log -Tail 20 -Wait`).
+Bien si: dice `En ejecución` (o `Running`). Lo mismo con `CadenaFrio_Suscriptor`. La salida de la API va a `api\api_salida.log` (`Get-Content api\api_salida.log -Tail 20`).
 
-**Detener** (PowerShell de administrador, en `C:\cadena_frio_iot`):
+Detener (PowerShell de administrador, en `C:\cadena_frio_iot`):
 
 ```powershell
 .\detener_servicios_windows.cmd
 ```
 
-**Reiniciar** (por ejemplo después de cambiar un `.env`): detén con el comando anterior y arranca de nuevo:
+Volver a arrancar:
 
 ```powershell
 schtasks /run /tn CadenaFrio_API
+```
+
+```powershell
 schtasks /run /tn CadenaFrio_Suscriptor
 ```
 
-**Quitar las tareas** para que ya no arranquen con Windows:
+Quitar las tareas para que ya no arranquen con Windows:
 
 ```powershell
 .\detener_servicios_windows.cmd borrar
 ```
 
-### Windows, opción B: sin administrador
-
-1. Deja abiertas las dos ventanas del paso 7 con la API y el suscriptor corriendo (`.\api\iniciar_api.cmd consola` y `.\suscriptor\iniciar_suscriptor.cmd consola`).
-2. **Desconecta** el escritorio remoto: cierra la ventana del escritorio remoto con la X, o menú Inicio > tu usuario > **Desconectar**. **No** uses "Cerrar sesión": eso mata todo.
-
-Limitaciones: si el servidor se reinicia, o si el Tec cierra las sesiones desconectadas después de un tiempo, se detienen y hay que repetir el paso 7. Revisa de vez en cuando con `curl.exe http://127.0.0.1:8000/api/health`.
-
-### Linux, opción A: systemd (necesita sudo)
-
-Con tu usuario normal (el script pide la contraseña de sudo cuando la necesita):
-
-```bash
-cd ~/cadena_frio_iot
-bash instalar_servicios_linux.sh
-```
-
-Bien si: al final muestra `cadena-frio-api.service` y `cadena-frio-suscriptor.service` con `Active: active (running)`.
-
-```bash
-curl http://127.0.0.1:8000/api/health
-systemctl status cadena-frio-api
-tail -f suscriptor/suscriptor.log
-journalctl -u cadena-frio-api -f
-```
-
-(`tail -f` y `journalctl -f` se quedan mostrando líneas nuevas; Ctrl+C solo cierra la vista.)
-
-Reiniciar, detener y quitar:
-
-```bash
-sudo systemctl restart cadena-frio-api cadena-frio-suscriptor
-sudo systemctl stop cadena-frio-api cadena-frio-suscriptor
-sudo systemctl disable --now cadena-frio-api cadena-frio-suscriptor
-```
-
-### Linux, opción B: sin sudo
-
-```bash
-cd ~/cadena_frio_iot
-bash iniciar_en_segundo_plano.sh
-```
-
-Bien si: dice `api arrancó (PID ...)` y `suscriptor arrancó (PID ...)`. Ya puedes cerrar la sesión.
-
-```bash
-bash iniciar_en_segundo_plano.sh estado
-curl http://127.0.0.1:8000/api/health
-tail -f suscriptor/suscriptor.log
-tail -f api/api_salida.log
-bash iniciar_en_segundo_plano.sh detener
-```
-
-Para reiniciar: `detener` y luego otra vez `bash iniciar_en_segundo_plano.sh`. Si el servidor se reinicia, hay que volver a arrancarlos a mano.
-
 ---
 
 ## Paso 9. Correr las pruebas
 
-Requisitos: API y suscriptor corriendo (paso 8), `ENVIO_ID=ENV-PRUEBAS` en `api/.env`.
+Requisitos: API y suscriptor corriendo (paso 7) y `ENVIO_ID=ENV-PRUEBAS` en `api\.env`. Todo en `C:\cadena_frio_iot`, en una ventana aparte. `-ExecutionPolicy Bypass` deja correr el `.ps1` sin cambiar nada de Windows ni ser administrador.
 
-### Windows (Git Bash, que viene con Git)
-
-Desde **PowerShell**, en `C:\cadena_frio_iot`:
+### 9.1 Pruebas de la API
 
 ```powershell
-& "C:\Program Files\Git\bin\bash.exe" pruebas/correr_pruebas.sh
+powershell -ExecutionPolicy Bypass -File pruebas\correr_pruebas.ps1
 ```
 
-Desde **cmd**, en `C:\cadena_frio_iot`:
-
-```bat
-"C:\Program Files\Git\bin\bash.exe" pruebas/correr_pruebas.sh
-```
-
-El script busca solo Python (`python3`, `python` o `py -3`) y el cliente MySQL en `C:\Program Files\MySQL\MySQL Server *\bin`.
-
-### Linux (bash)
-
-```bash
-cd ~/cadena_frio_iot
-bash pruebas/correr_pruebas.sh
-```
-
-Bien si: al final del resumen dice `FALLAN: 0`. Lo que compara cada prueba está en la tabla de la sección **10.2** del `README.md`. Si dice `AVISO: no hay cliente mysql`, las revisiones con SELECT salen como `OMITIDA` (no es falla). Todo lo que se ve en pantalla queda guardado en `pruebas/resultados_<fecha>.txt` (hora UTC): esa es la evidencia.
-Si no:
-- `ALTO: ENVIO_ID debe ser ENV-PRUEBAS`: corrige `api/.env` y reinicia la API (paso 8).
-- `ALTO: la API no responde`: la API no está corriendo (paso 8).
+Bien si: cada revisión sale `[PASA]` y al final del resumen dice `FALLAN: 0`. Lo que compara cada prueba está en la sección **11.2** del `README.md` (incluye los GET del dashboard y que `/api/mediciones` venga en orden ascendente).
+- La salida queda guardada en **`pruebas\resultados_<fecha UTC>.txt`** (un archivo nuevo por corrida): esa es la evidencia.
+- `AVISO: no encuentro mysql.exe`: las revisiones con SELECT salen como `OMITIDA` (no es falla).
+- `ALTO: ENVIO_ID debe ser ENV-PRUEBAS`: corrige `api\.env` y reinicia la API.
+- `ALTO: la API no responde`: la API no está corriendo (paso 7).
 - Si lo corres por segunda vez, sale un `AVISO` de corrida anterior y ajusta lo esperado; es normal.
 
-### Prueba 4: un mensaje por MQTT (nodo simulado)
+### 9.2 Mensajes por el broker (todos los tipos del contrato v3)
 
-1. Saca la hora actual en UTC: corre el `curl` de `/api/health` (paso 7) y copia el valor de `hora_utc` (por ejemplo `2026-11-27T18:00:00.000Z`).
-2. Abre en el navegador https://www.hivemq.com/demos/websocket-client/ y presiona **Connect** (deja host y Client ID como vienen).
-3. En **Publish**: Topic
+```powershell
+powershell -ExecutionPolicy Bypass -File pruebas\publicar_prueba.ps1 -Escenario todo
+```
 
-   ```
-   thermaguard-<CLAVE>/cadenafrio/v1/contenedor_01/nodo_1/telemetria
-   ```
+Publica, como si fuera los nodos, telemetría de los nodos 1 a 4, un bloque en lista JSON y otro en NDJSON, los 6 tipos de alarma, 4 estados y la prueba 4, y luego revisa por la API que todo llegó. Bien si termina con `RESULTADO: OK, las N cosas esperadas estan en la API.`
+- Este script no crea `resultados_*.txt`. Para guardar la evidencia, agrega al final del comando `| Tee-Object pruebas\resultados_publicar.txt`.
+- `RESULTADO: FALTAN ...`: revisa la ventana del suscriptor y `suscriptor\suscriptor.log`.
+- `ERROR: no encuentro el python del venv del suscriptor`: haz el paso 7 primero.
+- Para repetirlo, agrega `-SeqBase 900400` (y luego 900500…): el mismo seq con otra hora cuenta como conflicto.
 
-   QoS **1**, y en Message esta línea, **cambiando el `timestamp` por la hora que copiaste**:
+### 9.3 Prueba 4 (nodo simulado, publicado dos veces)
 
-   ```
-   {"nodo_id":1,"seq":900150,"timestamp":"2026-11-27T18:00:00Z","sync":true,"temp":4.6,"hum":58.2,"bat":3.91}
-   ```
+```powershell
+powershell -ExecutionPolicy Bypass -File pruebas\prueba4_mqtt.ps1 -SeqBase 900300
+```
 
-4. Presiona **Publish** una vez. En `suscriptor/suscriptor.log` debe aparecer una línea `.../nodo_1/telemetria | nodo=1 | seq=900150 | 200 {"insertadas":3,...}`.
-5. Verifica por la API.
-
-   Windows (PowerShell, con comillas por el `&`):
-
-   ```powershell
-   curl.exe "http://127.0.0.1:8000/api/mediciones?nodo_id=1&limite=5"
-   ```
-
-   Linux (bash):
-
-   ```bash
-   curl "http://127.0.0.1:8000/api/mediciones?nodo_id=1&limite=5"
-   ```
-
-   Bien si: aparecen `temp`, `hum` y `bat` con `"seq":900150` y `"envio":"ENV-PRUEBAS"`.
-
-Si publicas otra vez el mismo mensaje, en el log sale `repetidas` (es correcto). Si repites la prueba con otra hora, cambia también `seq` (900151, 900152...): el mismo `seq` con otra hora cuenta como conflicto y no se guarda. Si no llega nada al log, revisa que el tópico tenga la misma `<CLAVE>` que `TOPIC_PREFIX` en `suscriptor/.env`.
+(`-SeqBase 900300` porque el escenario `todo` de 9.2 ya usó 900200.) Bien si: muestra las dos líneas de `suscriptor.log` (la segunda con `"repetidas":6` e `"insertadas":0`) y termina con `PRUEBA 4: PASA`. Tampoco crea `resultados_*.txt`; agrega `| Tee-Object pruebas\resultados_prueba4.txt` para guardarla.
 
 ---
 
@@ -537,73 +424,177 @@ Si publicas otra vez el mismo mensaje, en el log sale `repetidas` (es correcto).
 
 Cuando **todas** las pruebas estén bien:
 
-### Windows (PowerShell)
-
 ```powershell
 notepad api\.env
 ```
 
-Cambia la línea a `ENVIO_ID=ENV-2026-001`, guarda (Ctrl+S) y reinicia la API como en el paso 8 (opción A: `.\detener_servicios_windows.cmd` como administrador y los dos `schtasks /run`; opción B: Ctrl+C en la ventana de la API y otra vez `.\api\iniciar_api.cmd consola`).
+Cambia la línea a `ENVIO_ID=ENV-2026-001` y guarda (Ctrl+S). Reinicia la API: **Ctrl+C** en la ventana 1 y otra vez:
 
-### Linux (bash)
-
-```bash
-nano api/.env
-sudo systemctl restart cadena-frio-api
+```powershell
+.\api\iniciar_api.cmd consola
 ```
 
-(Con el plan B: `bash iniciar_en_segundo_plano.sh detener` y luego `bash iniciar_en_segundo_plano.sh`.)
+(Con tareas programadas: `.\detener_servicios_windows.cmd` como administrador y los dos `schtasks /run`.)
 
-Bien si: `curl` a `/api/health` muestra `"codigo":"ENV-2026-001"`. Desde aquí la evidencia viene del nodo real (README, sección 10.4). `correr_pruebas.sh` ya no corre con este envío; es a propósito.
+```powershell
+curl.exe http://127.0.0.1:8000/api/health
+```
+
+Bien si: muestra `"codigo":"ENV-2026-001"`. Desde aquí la evidencia viene del nodo real (README, sección 11.5). `correr_pruebas.ps1` ya no corre con este envío; es a propósito.
 
 ---
 
-## Paso 11. Actualizar el código después
+## Paso 11. Actualizar con un zip nuevo sin perder los `.env`
 
-Cuando Diego avise que subió cambios:
+Cuando Diego te pase un `thermaguard_servidor.zip` nuevo, cópialo al Escritorio del servidor como en el paso 2. Luego, en PowerShell:
 
-### Windows (PowerShell, en `C:\cadena_frio_iot`)
-
-```powershell
-git pull
-```
-
-(Con token sin guardar: `git -c credential.helper= pull` y pega el token; si ya caducó, pide otro.) Luego reinicia los dos (paso 8). Si Diego dice que cambiaron las dependencias, antes de reiniciar borra la marca de instalación para que se reinstalen:
+**1. Respaldar los `.env`** (con nombres distintos, porque los dos se llaman `.env`):
 
 ```powershell
-del api\.venv\instalado.ok
-del suscriptor\.venv\instalado.ok
+cd C:\cadena_frio_iot
 ```
 
-### Linux (bash, en `~/cadena_frio_iot`)
-
-```bash
-git -c credential.helper= pull
-sudo systemctl restart cadena-frio-api cadena-frio-suscriptor
+```powershell
+New-Item -ItemType Directory C:\respaldo_env -Force
 ```
 
-Si cambiaron las dependencias y usas systemd, corre otra vez `bash instalar_servicios_linux.sh` (reinstala y reinicia). Con el plan B basta con `detener` y arrancar de nuevo.
+```powershell
+Copy-Item api\.env C:\respaldo_env\api.env
+```
 
-Bien si: `git pull` dice `Fast-forward` o `Already up to date`. Si dice que tus cambios locales se sobrescribirían, no edites archivos del repo en el servidor (solo los `.env`); avísale a Diego con la salida de `git status`.
+```powershell
+Copy-Item suscriptor\.env C:\respaldo_env\suscriptor.env
+```
+
+Bien si: `dir C:\respaldo_env` muestra `api.env` y `suscriptor.env`.
+
+**2. Detener los dos programas:** **Ctrl+C** en la ventana de la API y en la del suscriptor (contesta `S`). Si usas tareas programadas, `.\detener_servicios_windows.cmd` como administrador.
+
+**3. Extraer el zip nuevo en una carpeta aparte:**
+
+```powershell
+Remove-Item C:\temp\tg_nuevo -Recurse -Force -ErrorAction SilentlyContinue
+```
+
+```powershell
+Expand-Archive $HOME\Desktop\thermaguard_servidor.zip C:\temp\tg_nuevo
+```
+
+Bien si: `dir C:\temp\tg_nuevo` muestra `api`, `suscriptor`, `sql`, etc. directamente.
+
+**4. Ver si cambiaron las dependencias** (antes de copiar):
+
+```powershell
+Compare-Object (Get-Content C:\temp\tg_nuevo\api\requirements.txt) (Get-Content api\requirements.txt)
+```
+
+```powershell
+Compare-Object (Get-Content C:\temp\tg_nuevo\suscriptor\requirements.txt) (Get-Content suscriptor\requirements.txt)
+```
+
+Bien si: no imprime nada (no cambiaron). Si imprime líneas, anota cuál cambió para el punto 6.
+
+**5. Copiar encima con robocopy:**
+
+```powershell
+robocopy C:\temp\tg_nuevo C:\cadena_frio_iot /E /XF .env *.log /XD .venv
+```
+
+- `robocopy` sin `/MIR` ni `/PURGE` **no borra nada** de `C:\cadena_frio_iot`: solo agrega y reemplaza lo que viene en el zip. Además `/XF .env *.log` y `/XD .venv` le dicen que no toque los `.env`, los logs ni los entornos virtuales. Los `pruebas\resultados_*.txt` también se quedan.
+- Al final imprime una tabla con `Copiados` / `Copied`. robocopy devuelve **código 1 cuando sí copió** (0 = no había nada nuevo); no es un error. Solo un código de 8 o más es falla. Para verlo: `$LASTEXITCODE`.
+
+**6. Si cambió algún `requirements.txt`** (punto 4), borra la marca para que se reinstalen las dependencias al arrancar:
+
+```powershell
+Remove-Item api\.venv\instalado.ok
+```
+
+```powershell
+Remove-Item suscriptor\.venv\instalado.ok
+```
+
+(Solo el del componente que cambió.)
+
+**7. Volver a arrancar:** las dos ventanas del paso 7 (`.\api\iniciar_api.cmd consola` y `.\suscriptor\iniciar_suscriptor.cmd consola`), o los dos `schtasks /run` si usas tareas.
+
+**8. Comprobar:**
+
+```powershell
+curl.exe http://127.0.0.1:8000/api/health
+```
+
+Bien si: `"db":"ok"` y el `codigo` de envío que tenías. Si algo salió mal con un `.env`, recupéralo: `Copy-Item C:\respaldo_env\api.env api\.env` (igual con el del suscriptor).
+
+**Primera actualización al contrato v3:** si la base ya existía, el admin corre `03_catalogo_v3.sql` (paso 6) y luego se reinicia la API. Después corre las pruebas del paso 9 con `ENVIO_ID=ENV-PRUEBAS`, y al terminar vuelve a `ENV-2026-001` y reinicia la API (paso 10).
 
 ---
 
 ## Paso 12. Problemas comunes
 
-**El puerto 8000 está ocupado** (`address already in use` o `[WinError 10048]`). Casi siempre es una API anterior que sigue viva.
-- Windows (PowerShell): `netstat -ano | findstr :8000` muestra el PID en la última columna; `tasklist /fi "PID eq 1234"` dice qué programa es. Si es `python.exe`, corre `.\detener_servicios_windows.cmd` como administrador, o `taskkill /f /pid 1234`.
-- Linux: `ss -ltnp | grep :8000`. Si es la API, `bash iniciar_en_segundo_plano.sh detener` o `sudo systemctl stop cadena-frio-api`.
+**El puerto 8000 está ocupado** (`address already in use` o `[WinError 10048]`). Casi siempre es una API anterior que sigue viva (otra ventana, o una tarea programada).
 
-**PowerShell no deja ejecutar scripts** (`la ejecución de scripts está deshabilitada`). Eso solo pasa con archivos `.ps1`; esta guía usa `.cmd`, que no tienen ese bloqueo. Si dice que `iniciar_api.cmd` "no se reconoce", te faltó el `.\` al inicio o no estás en `C:\cadena_frio_iot`.
+```powershell
+netstat -ano | findstr :8000
+```
 
-**401 en `suscriptor.log`** (`ERROR | ... API_KEY incorrecta, revisar .env (HTTP 401)`). `API_KEY` no es igual en `api/.env` y `suscriptor/.env` (revisa espacios y comillas). Corrígela y reinicia los dos. No se pierden mensajes: el broker los reentrega.
+El número de la última columna es el PID. Revisa qué es (cambia `1234`):
 
-**`mcu` no conecta por `localhost`** (`Access denied` o `"db":"error"` en health). Pon `DB_HOST=127.0.0.1` en `api/.env` y reinicia la API. Para la prueba manual: `mysql -h 127.0.0.1 -u mcu -p iot -e "SELECT COUNT(*) FROM nodos;"`.
+```powershell
+tasklist /fi "PID eq 1234"
+```
 
-**`python3` o `python` abren la Microsoft Store** (Windows). Es un atajo falso de Windows. Usa `py`. Para quitarlo: Configuración > Aplicaciones > Configuración avanzada de aplicaciones > **Alias de ejecución de aplicaciones** > apaga `python.exe` y `python3.exe`. Los ayudantes `.cmd` y `correr_pruebas.sh` ya prueban `py` primero o lo saltan.
+Si es `python.exe`, ciérralo con Ctrl+C en su ventana, o:
 
-**La tarea de Windows está "En ejecución" pero health no responde.** Mira el final de `api\api_salida.log` (`Get-Content api\api_salida.log -Tail 30`). Ahí sale el error real (falta `.env`, contraseña de MySQL, puerto ocupado).
+```powershell
+Stop-Process -Id 1234
+```
 
-**El suscriptor se conecta y desconecta en bucle.** Hay dos suscriptores con el mismo `MQTT_CLIENT_ID` (por ejemplo una ventana del paso 7 que quedó abierta y la tarea programada). Deja solo uno.
+(Si lo arrancó una tarea programada, usa `.\detener_servicios_windows.cmd` como administrador.)
 
-Más problemas y su explicación: sección 11 del `README.md`.
+**PowerShell no deja ejecutar scripts** (`la ejecución de scripts está deshabilitada en este sistema`). Pasa con los `.ps1`. Córrelos siempre como `powershell -ExecutionPolicy Bypass -File pruebas\....ps1`. Los `.cmd` no tienen ese bloqueo; si dice que `iniciar_api.cmd` "no se reconoce", te faltó el `.\` al inicio o no estás en `C:\cadena_frio_iot`. Si Windows marca los archivos como "descargados de internet", desbloquéalos una vez: `Get-ChildItem C:\cadena_frio_iot -Recurse | Unblock-File`.
+
+**401 en `suscriptor.log`** (`ERROR | ... API_KEY incorrecta, revisar .env (HTTP 401)`). `API_KEY` no es igual en `api\.env` y `suscriptor\.env` (revisa espacios y comillas). Corrígela y reinicia los dos. No se pierden mensajes: el suscriptor reintenta y el broker los reentrega.
+
+**`python` abre la Microsoft Store.** Es un atajo falso de Windows. Usa `py`, o instala Python como en el paso 1. Para quitar el atajo: Configuración > Aplicaciones > Configuración avanzada de aplicaciones > **Alias de ejecución de aplicaciones** > apaga `python.exe` y `python3.exe`. Los `.cmd` prueban `py` primero.
+
+**`mcu` no conecta por `localhost`** (`Access denied` o `"db":"error"` en health). Pon `DB_HOST=127.0.0.1` en `api\.env` y reinicia la API. Para probar a mano: `.\mysql.exe -h 127.0.0.1 -u mcu -p iot -e "SELECT COUNT(*) FROM nodos;"` (en la carpeta `bin` de MySQL).
+
+**Catálogo viejo: la `temp` del nodo 2 sale en `ignoradas`** (en `suscriptor.log` o en las pruebas), o `/api/health` no dice `"sensores":15`. La base tiene la distribución anterior. El admin corre `03_catalogo_v3.sql` (paso 6) y **reinicias la API**.
+
+**El suscriptor se conecta y desconecta en bucle.** Hay dos suscriptores con el mismo client_id (por ejemplo una ventana del paso 7 y la tarea programada a la vez). Deja solo uno.
+
+**La ventana dejó de mostrar líneas nuevas.** Si el título dice "Seleccionar", hiciste clic dentro y la consola se pausó: presiona **Esc**.
+
+**Con tareas programadas: está "En ejecución" pero health no responde.** Mira el final de `api\api_salida.log` (`Get-Content api\api_salida.log -Tail 30`). Ahí sale el error real (falta `.env`, contraseña de MySQL, puerto ocupado).
+
+Más problemas y su explicación: sección 12 del `README.md`.
+
+---
+
+## Linux (opcional)
+
+Solo si algún día se despliega en Linux. Mismo zip (`unzip -d ~/cadena_frio_iot thermaguard_servidor.zip`), mismos `.env` (`cp` + `nano` + `chmod 600`) y los mismos `.sql`. Necesita `python3` y `python3-venv`.
+
+Dejarlos corriendo con systemd (pide sudo):
+
+```bash
+bash instalar_servicios_linux.sh
+```
+
+O sin sudo, en segundo plano (`estado` y `detener` para revisarlos o pararlos):
+
+```bash
+bash iniciar_en_segundo_plano.sh
+```
+
+Pruebas:
+
+```bash
+bash pruebas/correr_pruebas.sh
+```
+
+```bash
+bash pruebas/prueba4_mqtt.sh
+```
+
+(`prueba4_mqtt.sh` usa `mosquitto_pub`; también se puede usar `suscriptor/.venv/bin/python pruebas/publicar_prueba.py --escenario todo --verificar`.) Para actualizar: detener, copiar el zip nuevo encima sin tocar los `.env` (`rsync -a --exclude .env --exclude .venv --exclude '*.log' nuevo/ ~/cadena_frio_iot/`) y volver a arrancar.

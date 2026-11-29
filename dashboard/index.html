@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='13' y='3' width='6' height='20' rx='3' fill='%232563eb'/%3E%3Ccircle cx='16' cy='24' r='6' fill='%232563eb'/%3E%3C/svg%3E" />
+    <title>ThermaGuard · Cadena de frío</title>
+    <script>
+      // Tema antes de que cargue React, para que no parpadee
+      (function () {
+        var t = null;
+        try { t = JSON.parse(localStorage.getItem("thermaguard.tema")); } catch (e) {}
+        if (t !== "claro" && t !== "oscuro") {
+          try { t = matchMedia("(prefers-color-scheme: dark)").matches ? "oscuro" : "claro"; } catch (e) { t = "claro"; }
+        }
+        document.documentElement.dataset.tema = t;
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

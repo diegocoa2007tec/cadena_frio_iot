@@ -8,6 +8,7 @@ Uso (desde la raíz del repo; solo biblioteca estándar):
   python3 dashboard/dev/sembrar_dev.py                 # dry-run: dice qué mandaría, no se conecta a nada
   python3 dashboard/dev/sembrar_dev.py --apply         # manda todo
   python3 dashboard/dev/sembrar_dev.py --apply --vivo  # y luego sigue mandando lecturas cada 15 s (Ctrl+C)
+  python3 dashboard/dev/sembrar_dev.py --apply --solo-vivo  # solo las lecturas cada 15 s (ya sembrado)
 
 Qué manda:
   1. Los bloques de pruebas/ (bloque_valido dos veces, bloque_conflicto y bloque_invalido),
@@ -247,6 +248,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--apply", action="store_true", help="mandar de verdad (sin esto es dry-run)")
     ap.add_argument("--vivo", action="store_true", help="después, seguir mandando lecturas cada 15 s")
+    ap.add_argument("--solo-vivo", action="store_true",
+                    help="no sembrar: solo mandar lecturas cada 15 s (para una base ya sembrada)")
     ap.add_argument("--api", default="http://127.0.0.1:8000", help="API local (solo localhost o 127.0.0.1)")
     ap.add_argument("--dias", type=int, default=7, help="días de telemetría (1 a 14)")
     args = ap.parse_args()
@@ -260,6 +263,12 @@ def main() -> int:
         return 2
 
     plan = armar_plan(datetime.now(timezone.utc), args.dias)
+    if args.solo_vivo:
+        print("API:        {}  (envío esperado {})".format(args.api, ENVIO_ESPERADO))
+        print("Solo vivo:  una lectura de los nodos 1, 2 y 3 cada 15 s y en_linea del nodo 5 cada minuto; sin siembra.")
+        if not args.apply:
+            print("\nDRY-RUN: no se mandó nada ni se conectó a la API. Para mandarlo: --apply --solo-vivo")
+            return 0
     lineas = sum(len(v) for v in plan["telemetria"].values())
     posts_tele = sum((len(v) + TANDA - 1) // TANDA for v in plan["telemetria"].values())
     print("API:        {}  (envío esperado {})".format(args.api, ENVIO_ESPERADO))
@@ -297,6 +306,13 @@ def main() -> int:
         print("ALTO: /api/health no está listo o el envío activo no es {}: {}".format(ENVIO_ESPERADO, salud))
         return 1
     print("\n/api/health: db=ok, envío {}".format(codigo))
+
+    if args.solo_vivo:
+        try:
+            vivo(api)
+        except KeyboardInterrupt:
+            print("\nModo vivo detenido.")
+        return 0
 
     print("\n1. Bloques de pruebas/")
     for nombre, cuerpo in plan["bloques"]:

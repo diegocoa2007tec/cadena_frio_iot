@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { combinarSeries, puntosMediciones } from "./series.js";
+import { combinarSeries, puntosMediciones, resumenSeries } from "./series.js";
 
 describe("combinarSeries", () => {
   it("junta las series por nodo en filas por t, ordenadas", () => {
@@ -30,5 +30,18 @@ describe("puntosMediciones", () => {
   it("usa ts_nodo como t en milisegundos", () => {
     expect(puntosMediciones([{ ts_nodo: "2026-11-28T20:05:00.000Z", valor: 4.6 }]))
       .toEqual([{ t: Date.parse("2026-11-28T20:05:00.000Z"), valor: 4.6 }]);
+  });
+});
+
+describe("resumenSeries", () => {
+  it("último, mínimo, máximo y promedio ponderado por nodo", () => {
+    const r = resumenSeries([
+      { nodo_id: 1, nombre: "A", puntos: [
+        { t: "2026-11-28T19:58:00.000Z", min: 4.0, max: 5.0, prom: 4.5, n: 2 },
+        { t: "2026-11-28T19:59:00.000Z", min: 6.0, max: 9.0, prom: 7.5, n: 1 },
+      ] },
+      { nodo_id: 2, nombre: "B", puntos: [] },
+    ]);
+    expect(r).toEqual([{ nodo_id: 1, nombre: "A", ultimo: 7.5, min: 4, max: 9, prom: 5.5 }]);
   });
 });

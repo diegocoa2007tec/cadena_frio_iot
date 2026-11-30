@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  detalleAlarma, estadoNodo, filtrarPorNodo, formatearValor, fueraDeRango, textoAbierta, textoEstado,
+  detalleAlarma, estadoNodo, filtrarPorNodo, formatearValor, fueraDeRango, formatearMedidaAlarma, promedioTemp, textoAbierta, textoEstado,
 } from "./nodos.js";
 
 const base = {
@@ -97,5 +97,31 @@ describe("alarmas", () => {
     expect(filtrarPorNodo(lista, "5")).toEqual([sc]);
     expect(filtrarPorNodo(lista, "1")).toEqual([temp]);
     expect(filtrarPorNodo(lista, "")).toEqual(lista);
+  });
+});
+
+describe("promedioTemp", () => {
+  it("promedia la última temperatura de los nodos con dato", () => {
+    expect(promedioTemp([{ valor: 4 }, { valor: 6 }, { valor: 5 }])).toBe(5);
+    expect(promedioTemp([{ valor: 4 }, { valor: null }, {}])).toBe(4);
+  });
+
+  it("sin datos → null", () => {
+    expect(promedioTemp([])).toBeNull();
+    expect(promedioTemp(undefined)).toBeNull();
+  });
+});
+
+describe("formatearMedidaAlarma", () => {
+  it("unidad y decimales fijos por tipo", () => {
+    expect(formatearMedidaAlarma("temperatura", "valor", 8.6)).toBe("8.6 °C");
+    expect(formatearMedidaAlarma("temperatura", "umbral", 8)).toBe("8.0 °C");
+    expect(formatearMedidaAlarma("bateria", "valor", 3.25)).toBe("3.25 V");
+    expect(formatearMedidaAlarma("impacto", "valor", 3.6)).toBe("3.60 g");
+    expect(formatearMedidaAlarma("orientacion", "valor", 38)).toBe("38.0°");
+    expect(formatearMedidaAlarma("sin_comunicacion", "umbral", 35)).toBe("35 s");
+    expect(formatearMedidaAlarma("sin_comunicacion", "valor", 3)).toBe("—");
+    expect(formatearMedidaAlarma("apertura", "valor", 1)).toBe("Abierta");
+    expect(formatearMedidaAlarma("temperatura", "valor", null)).toBe("—");
   });
 });

@@ -1,7 +1,10 @@
 // Reglas y textos de los nodos, variables, estados y alarmas (contrato v3).
 
-export const TEMP_MIN = 2;
-export const TEMP_MAX = 8;
+import { TEMPERATURA } from "./umbrales.js";
+
+// Los límites viven en umbrales.js
+export const TEMP_MIN = TEMPERATURA.MIN;
+export const TEMP_MAX = TEMPERATURA.MAX;
 export const NODOS = [1, 2, 3, 4, 5];
 
 /** true si la temperatura está fuera de 2 a 8 °C (2 y 8 cuentan como dentro). */
@@ -9,6 +12,16 @@ export function fueraDeRango(temp) {
   if (temp === null || temp === undefined || Number.isNaN(Number(temp))) return false;
   const t = Number(temp);
   return t < TEMP_MIN || t > TEMP_MAX;
+}
+
+/** Promedio de la última temperatura de cada nodo (ultima_temp de /api/resumen); null si no hay. */
+export function promedioTemp(ultimas) {
+  const valores = (ultimas ?? [])
+    .filter((t) => t?.valor !== null && t?.valor !== undefined)
+    .map((t) => Number(t.valor))
+    .filter((v) => Number.isFinite(v));
+  if (!valores.length) return null;
+  return valores.reduce((a, b) => a + b, 0) / valores.length;
 }
 
 /**
@@ -90,6 +103,26 @@ export function detalleAlarma(a) {
   if (a.tipo === "apertura") return a.valor == null ? "Apertura" : `Puerta ${textoAbierta(a.valor).toLowerCase()}`;
   if (a.tipo === "temperatura" && a.valor != null) return `${Number(a.valor).toFixed(1)} °C (umbral ${a.umbral ?? "—"})`;
   return "";
+}
+
+/**
+ * Valor o umbral de una alarma, con la unidad de su tipo y decimales fijos:
+ * temperatura °C (1), bateria V (2), impacto g (2), orientacion ° (1),
+ * sin_comunicacion: umbral en s (0); el valor es el nodo perdido (va en otra columna).
+ * apertura: el valor es Abierta/Cerrada.
+ */
+export function formatearMedidaAlarma(tipo, campo, numero) {
+  if (numero === null || numero === undefined || Number.isNaN(Number(numero))) return "—";
+  const v = Number(numero);
+  switch (tipo) {
+    case "temperatura": return `${v.toFixed(1)} °C`;
+    case "bateria": return `${v.toFixed(2)} V`;
+    case "impacto": return `${v.toFixed(2)} g`;
+    case "orientacion": return `${v.toFixed(1)}°`;
+    case "sin_comunicacion": return campo === "umbral" ? `${Math.round(v)} s` : "—";
+    case "apertura": return campo === "valor" ? textoAbierta(v) : "—";
+    default: return String(v);
+  }
 }
 
 /** Filtro de nodo en Alarmas: el que publicó la alarma o el nodo al que se refiere (sin_comunicacion). */

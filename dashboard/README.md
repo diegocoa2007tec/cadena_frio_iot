@@ -2,7 +2,7 @@
 
 Dashboard web de **solo lectura** para el contenedor de vacunas (2 a 8 °C, 5 nodos ESP8266). Lee la API de `api/` con GET; nunca usa la `X-API-Key` ni llama endpoints POST.
 
-React + Vite (JavaScript) y Recharts. Interfaz en español; todas las horas se muestran en la **hora de Monterrey** (la API las entrega en UTC con `Z`).
+React + Vite (JavaScript), Recharts, Tailwind CSS (v4), íconos lucide-react y tipografía Inter (incluida en el sitio, sin Google Fonts). Interfaz en español; todas las horas se muestran en la **hora de Monterrey** (la API las entrega en UTC con `Z`).
 
 ## Pantallas
 
@@ -83,6 +83,7 @@ Todo es local: MySQL en `127.0.0.1:3306` y la base de desarrollo **`cadenafrio_d
    python3 dashboard/dev/sembrar_dev.py                  # dry-run: dice qué mandaría
    python3 dashboard/dev/sembrar_dev.py --apply          # lo manda
    python3 dashboard/dev/sembrar_dev.py --apply --vivo   # y sigue mandando cada 15 s (Ctrl+C)
+   python3 dashboard/dev/sembrar_dev.py --apply --solo-vivo   # base ya sembrada: solo lo de cada 15 s
    ```
 
    Se puede repetir: los mismos minutos salen como `repetidas`. Sin `--vivo`, los nodos pasan a "fuera de línea" a los 2 minutos (es la regla de `en_linea`). Como todo se recibe en el momento de sembrar, las cuentas de "24 h" del Resumen (que usan `ts_recepcion`) incluyen los 7 días sembrados.

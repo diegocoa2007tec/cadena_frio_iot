@@ -82,7 +82,7 @@ mysql_admin "$BASE_DEV" < "$RAIZ/sql/01_esquema.sql"
 echo "3. sql/02_seed.sql…"
 mysql_admin "$BASE_DEV" --table < "$RAIZ/sql/02_seed.sql"
 
-echo "4. Usuario $DEV_DB_USER…"
+echo "4. Usuario ${DEV_DB_USER}…"
 mysql_admin <<SQL
 CREATE USER IF NOT EXISTS '$DEV_DB_USER'@'localhost' IDENTIFIED BY '$DB_PASSWORD';
 CREATE USER IF NOT EXISTS '$DEV_DB_USER'@'127.0.0.1' IDENTIFIED BY '$DB_PASSWORD';

@@ -28,3 +28,26 @@ export function puntosMediciones(mediciones) {
     .map((m) => ({ t: new Date(m.ts_nodo).getTime(), valor: m.valor }))
     .filter((p) => !Number.isNaN(p.t));
 }
+
+/**
+ * Resumen por nodo de /api/series para "Ver como tabla" y el texto alternativo:
+ * [{ nodo_id, nombre, ultimo, min, max, prom }] (prom ponderado por el número de lecturas).
+ */
+export function resumenSeries(series) {
+  return (series ?? []).filter((s) => s.puntos?.length).map((s) => {
+    let suma = 0;
+    let n = 0;
+    let min = Infinity;
+    let max = -Infinity;
+    for (const p of s.puntos) {
+      suma += p.prom * p.n;
+      n += p.n;
+      min = Math.min(min, p.min);
+      max = Math.max(max, p.max);
+    }
+    return {
+      nodo_id: s.nodo_id, nombre: s.nombre, ultimo: s.puntos[s.puntos.length - 1].prom,
+      min, max, prom: n ? suma / n : null,
+    };
+  });
+}

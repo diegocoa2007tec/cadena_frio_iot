@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { interpretarSalud, salud } from "../api/cliente.js";
 import { esContenidoMixto, normalizarDireccion } from "../api/direccion.js";
-import { AvisoError } from "../componentes/comunes.jsx";
+import { AvisoError, CabezaPagina, IconoEstado } from "../componentes/comunes.jsx";
 import { useApi } from "../contexto/ApiContexto.jsx";
 
 export default function Configuracion() {
@@ -52,78 +52,98 @@ export default function Configuracion() {
 
   return (
     <>
-      <div className="pagina-cabeza">
-        <div>
-          <h1>Configuración</h1>
-          <p className="pagina-sub">Dirección de la API. Se guarda solo en este navegador.</p>
-        </div>
-      </div>
+      <CabezaPagina sub="Dirección de la API. Se guarda solo en este navegador; no hace falta volver a publicar." />
 
-      <section className="tarjeta config">
-        <form onSubmit={guardar}>
-          <label htmlFor="direccion">Dirección de la API</label>
-          <input
-            id="direccion" type="url" inputMode="url" autoComplete="off" spellCheck="false"
-            placeholder="https://palabras-al-azar.trycloudflare.com"
-            value={texto} onChange={(e) => { setTexto(e.target.value); setMensaje(null); setPrueba(null); }}
-          />
-          <p className="ayuda">
-            Pega la URL que imprimió <code>cloudflared</code> en el servidor (cambia cada vez que se reinicia el túnel).
-            En tu Mac, con la API local: <code>http://127.0.0.1:8000</code>.
-          </p>
-          {!normal.ok && texto.trim() ? <p className="mensaje mensaje-error">{normal.error}</p> : null}
-          {mixto ? (
-            <p className="mensaje mensaje-aviso">
-              Esta página se abrió con https y la dirección es http: el navegador va a bloquear las peticiones. Usa la URL https del túnel.
+      <div className="grid max-w-3xl gap-6">
+        <section className="tarjeta p-4 sm:p-6">
+          <form onSubmit={guardar}>
+            <label htmlFor="direccion" className="etiqueta-campo">Dirección de la API</label>
+            <input
+              id="direccion" type="url" inputMode="url" autoComplete="off" spellCheck="false"
+              className="campo font-mono"
+              placeholder="https://palabras-al-azar.trycloudflare.com"
+              value={texto} onChange={(e) => { setTexto(e.target.value); setMensaje(null); setPrueba(null); }}
+            />
+            <p className="mt-2 text-xs text-texto-3">
+              Pega la URL que imprimió <code>cloudflared</code> en el servidor (cambia cada vez que se reinicia el túnel).
+              En tu Mac, con la API local: <code>http://127.0.0.1:8000</code>.
             </p>
+            {!normal.ok && texto.trim() ? <Mensaje tipo="error">{normal.error}</Mensaje> : null}
+            {mixto ? (
+              <Mensaje tipo="aviso">
+                Esta página se abrió con https y la dirección es http: el navegador va a bloquear las peticiones. Usa la URL https del túnel.
+              </Mensaje>
+            ) : null}
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button type="button" className="btn" onClick={probar} disabled={probando}>
+                {probando ? "Probando…" : "Probar conexión"}
+              </button>
+              <button type="submit" className="btn btn-primario">
+                Guardar
+              </button>
+              <button type="button" className="btn" onClick={restablecer}>
+                Valor por defecto
+              </button>
+            </div>
+          </form>
+
+          {mensaje ? <Mensaje tipo={mensaje.tipo}>{mensaje.texto}</Mensaje> : null}
+
+          {prueba?.invalida ? <Mensaje tipo="error">{prueba.invalida}</Mensaje> : null}
+          {prueba?.resultado ? (
+            prueba.resultado.clave === "conectado" ? (
+              <Mensaje tipo="bien">
+                La API responde y ve la base de datos. Envío activo: <strong>{prueba.resultado.envio}</strong>.
+                {normal.valor !== direccion ? " Falta presionar Guardar." : ""}
+              </Mensaje>
+            ) : prueba.resultado.clave === "sin_base" ? (
+              <Mensaje tipo="aviso">La API responde, pero sin base de datos: {prueba.resultado.detalle}.</Mensaje>
+            ) : (
+              <div className="mt-4"><AvisoError error={prueba.error} /></div>
+            )
           ) : null}
-          <div className="botones">
-            <button type="button" onClick={probar} disabled={probando}>{probando ? "Probando…" : "Probar conexión"}</button>
-            <button type="submit" className="primario">Guardar</button>
-            <button type="button" onClick={restablecer}>Volver al valor por defecto</button>
-          </div>
-        </form>
+        </section>
 
-        {mensaje ? <p className={`mensaje mensaje-${mensaje.tipo}`}>{mensaje.texto}</p> : null}
-
-        {prueba?.invalida ? <p className="mensaje mensaje-error">{prueba.invalida}</p> : null}
-        {prueba?.resultado ? (
-          prueba.resultado.clave === "conectado" ? (
-            <p className="mensaje mensaje-bien">
-              La API responde y ve la base de datos. Envío activo: <strong>{prueba.resultado.envio}</strong>.
-              {normal.valor !== direccion ? " Falta presionar Guardar." : ""}
-            </p>
-          ) : prueba.resultado.clave === "sin_base" ? (
-            <p className="mensaje mensaje-aviso">
-              La API responde, pero sin base de datos: {prueba.resultado.detalle}.
-            </p>
-          ) : (
-            <AvisoError error={prueba.error} />
-          )
-        ) : null}
-      </section>
-
-      <section className="tarjeta config">
-        <h2>Estado actual</h2>
-        <dl className="pares">
-          <div><dt>Dirección en uso</dt><dd><code>{direccion}</code></dd></div>
-          <div><dt>Valor por defecto</dt><dd><code>{porDefecto}</code></dd></div>
-          <div>
-            <dt>Conexión</dt>
-            <dd>
+        <section className="tarjeta p-4 sm:p-6">
+          <h2 className="mb-4 titulo-seccion">Estado actual</h2>
+          <dl className="grid gap-3 text-sm sm:grid-cols-[180px_1fr]">
+            <dt className="text-texto-3">Dirección en uso</dt>
+            <dd className="min-w-0"><code className="text-texto">{direccion}</code></dd>
+            <dt className="text-texto-3">Valor por defecto</dt>
+            <dd className="min-w-0"><code className="text-texto-2">{porDefecto}</code></dd>
+            <dt className="text-texto-3">Conexión</dt>
+            <dd className="text-texto">
               {estadoSalud.texto}
-              {estadoSalud.envio ? ` · envío ${estadoSalud.envio}` : ""}
-              {estadoSalud.detalle ? ` · ${estadoSalud.detalle}` : ""}{" "}
-              <button type="button" className="enlace" onClick={revisarSalud}>revisar ahora</button>
+              {estadoSalud.envio ? <span className="text-texto-2"> · envío {estadoSalud.envio}</span> : ""}
+              {estadoSalud.detalle ? <span className="text-texto-2"> · {estadoSalud.detalle}</span> : ""}{" "}
+              <button type="button" className="text-acento hover:underline" onClick={revisarSalud}>revisar ahora</button>
             </dd>
-          </div>
-          <div><dt>Origen de este dashboard</dt><dd><code>{window.location.origin}</code></dd></div>
-        </dl>
-        <p className="ayuda">
-          Si la conexión falla aunque la dirección sea correcta, el origen de arriba tiene que estar en
-          <code> CORS_ORIGINS</code> del <code>api/.env</code> del servidor (exacto, sin “/” al final) y la API se tiene que reiniciar.
-        </p>
-      </section>
+            <dt className="text-texto-3">Origen de este dashboard</dt>
+            <dd className="min-w-0"><code className="text-texto">{window.location.origin}</code></dd>
+          </dl>
+          <p className="mt-4 border-t border-borde pt-4 text-xs text-texto-3">
+            Si la conexión falla aunque la dirección sea correcta, el origen de arriba tiene que estar en
+            <code> CORS_ORIGINS</code> del <code>api/.env</code> del servidor (exacto, sin “/” al final) y la API se tiene que reiniciar.
+          </p>
+        </section>
+      </div>
     </>
+  );
+}
+
+const MENSAJE = {
+  bien: { nivel: "bien", estilo: "bg-bien-suave text-texto" },
+  aviso: { nivel: "aviso", estilo: "bg-aviso-suave text-texto" },
+  error: { nivel: "alerta", estilo: "bg-alerta-suave text-texto" },
+};
+
+/** Mensaje de estado: color tenue + ícono + texto. */
+function Mensaje({ tipo, children }) {
+  const conf = MENSAJE[tipo] ?? MENSAJE.aviso;
+  return (
+    <p className={`mt-4 flex items-start gap-2 rounded-lg px-3 py-2 text-sm ${conf.estilo}`}>
+      <IconoEstado nivel={conf.nivel} className="mt-0.5 size-4" />
+      <span>{children}</span>
+    </p>
   );
 }

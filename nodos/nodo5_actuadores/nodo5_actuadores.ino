@@ -4,7 +4,7 @@
 // latidos (sin_comunicacion) y deja evidencia por MQTT ("actuando:<tipo>").
 //
 // Al arrancar imprime su MAC por Serial: esa va en MAC_ACTUADORES del config.h
-// de los nodos 1 y 2.
+// de los nodos 1 a 4.
 // Alimentación: powerbank de 5 V.
 // Voltaje: lee el riel de 5 V por A0 y lo imprime por Serial (cada INTERVALO_MS).
 // No se manda al dashboard: la biblioteca solo acepta de 2.5 a 4.3 V como batería.

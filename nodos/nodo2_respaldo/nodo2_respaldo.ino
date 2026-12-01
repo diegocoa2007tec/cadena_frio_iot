@@ -1,12 +1,14 @@
 // Nodo 2: termómetro de respaldo (DHT11).
-// Duerme en deep sleep y despierta poco antes de cada latido del nodo 1. Si el
-// nodo 1 manda batería baja o deja de responder 3 veces, toma el control: se
-// conecta a Tec-IoT y trabaja como nodo sensor normal (MQTT, alarmas, ESP-NOW).
+// Duerme en deep sleep y despierta poco antes de cada latido del nodo 1.
+// Si el nodo 1 manda batería baja o falla 3 latidos seguidos, el respaldo toma el
+// control: se conecta a Tec-IoT y trabaja como nodo sensor normal (MQTT, alarmas,
+// ESP-NOW).
 // Cableado: DHT11 VCC->3V3, GND->GND, DATA->DHTPIN. D0 -> RST (obligatorio).
+// Batería: 100 kΩ del positivo de la pila a A0, y 100 nF de A0 a GND.
 //
 // En su primer arranque imprime su MAC: esa va en MAC_RESPALDO del nodo 1.
-// Para regresarlo a modo espera (por ejemplo, tras cambiar la batería del
-// nodo 1), desconectarlo de la corriente o llamar TGNodoRespaldo::reiniciarEspera().
+// Para regresarlo a modo espera (por ejemplo, tras cambiar la batería del nodo
+// 1), quitarle la corriente un momento.
 
 #include <ThermaGuard.h>
 #include <DHT.h>
@@ -15,8 +17,15 @@
 TGNodoRespaldo nodo;
 DHT dht(DHTPIN, DHTTYPE);
 
+// Voltaje real de la pila: promedio de 16 lecturas del ADC.
 float leerBateria() {
-  return NAN;   // luego: leer A0 con divisor de voltaje
+  uint32_t suma = 0;
+  for (int i = 0; i < 16; i++) {
+    suma += analogRead(A0);
+    delay(2);
+  }
+  float raw = suma / 16.0f;
+  return raw / 1023.0f * BAT_FACTOR;
 }
 
 void leerSensores(TGLectura& l) {
@@ -26,6 +35,7 @@ void leerSensores(TGLectura& l) {
   l.temp = t;
   l.hum  = h;
   l.bat  = leerBateria();
+  Serial.printf("[RESPALDO] Bateria: %.2f V\n", l.bat);
 }
 
 void setup() {
@@ -37,14 +47,14 @@ void setup() {
   cfg.wifiSsid    = WIFI_SSID;
   cfg.wifiPass    = WIFI_PASS;
   cfg.intervaloMs = INTERVALO_MS;
-  uint8_t mac5[6] = MAC_ACTUADORES;
-  memcpy(cfg.macActuadores, mac5, 6);
+  uint8_t macAct[6] = MAC_ACTUADORES;
+  memcpy(cfg.macActuadores, macAct, 6);
 
   // En modo espera esto no regresa: escucha al nodo 1 y vuelve a dormir.
-  // Solo sigue de aquí cuando el nodo 2 ya tomó el control.
+  // Solo sigue de aquí cuando el respaldo ya tomó el control.
   if (nodo.begin(cfg, leerSensores, NODO_VIGILADO, leerBateria)) {
     dht.begin();
-    Serial.println("[RESPALDO] Activo como nodo 2");
+    Serial.println("[RESPALDO] Activo, tomó el lugar del nodo 1");
   }
 }
 

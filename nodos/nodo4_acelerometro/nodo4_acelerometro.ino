@@ -13,7 +13,10 @@
 //   loop(); mientras la inclinación no cumpla los 5 s, la lectura que se
 //   entrega a la biblioteca omite `inclinacion` (NAN) para que no dispare
 //   antes de tiempo. Al cumplirse, se llama nodo.medirAhora() y la
-//   biblioteca manda la alarma por ESP-NOW (nodo 5 hace el pitido) y MQTT.
+//   biblioteca manda la alarma por ESP-NOW (nodo 5 empieza a pitar) y MQTT.
+//   Cuando la inclinación vuelve a 45° o menos, se toma otra lectura de
+//   inmediato: la biblioteca da la alarma por terminada y su latido se lo
+//   avisa al nodo 5, que deja de pitar. Requiere ThermaGuard 3.2.
 //
 // Comandos por Monitor Serie (115200 baudios):
 //   'c' -> recalibrar GY-61 (mantener plano y quieto)
@@ -57,7 +60,7 @@ const float ALERTA_ACCEL_DELTA_G   = 0.50f;  // Alerta si |accel - 1.0g| > 0.50g
 // ---------------- ALARMA DE ORIENTACIÓN (CÓDIGO 4) ----------------
 // Se pueden sobrescribir en config.h si hace falta.
 #ifndef UMBRAL_ORIENTACION_DEG
-  #define UMBRAL_ORIENTACION_DEG 45.0f       // Igual al umbral de la biblioteca (contrato v3.1)
+  #define UMBRAL_ORIENTACION_DEG TG_ORIENTACION_GRAD   // 45° de tg_contrato.h (mismo umbral que la biblioteca)
 #endif
 #ifndef TIEMPO_ORIENTACION_MS
   #define TIEMPO_ORIENTACION_MS 5000UL       // Debe sostenerse más de 5 s
@@ -101,6 +104,7 @@ wl_status_t ultimoEstadoWifi = WL_IDLE_STATUS;
 unsigned long inicioInclinacionMs = 0;      // 0 = inclinación normal
 unsigned long ultimoMuestreoInclMs = 0;
 bool orientacionConfirmada = false;         // true = ya pasó más de 5 s arriba de 45°
+bool alarmaOrientacionActiva = false;       // true = la biblioteca tiene la alarma activa
 
 // ---------------- UTILIDADES DE RED (SOLO LECTURA) ----------------
 const char *textoEstadoWifi(wl_status_t st) {
@@ -245,6 +249,12 @@ void vigilarOrientacion() {
   bool valida = leerInclinacionRapida(incl);
 
   if (!valida || incl <= UMBRAL_ORIENTACION_DEG) {
+    if (alarmaOrientacionActiva && valida && nodoIniciado) {
+      // La alarma está activa: se toma una lectura ahora para que la biblioteca
+      // la dé por terminada (el nodo 5 deja de pitar con ese latido) y la
+      // vuelva a armar para la siguiente inclinación.
+      nodo.medirAhora();
+    }
     if (inicioInclinacionMs != 0 || orientacionConfirmada) {
       Serial.println(F("[ORI] Inclinacion de vuelta bajo 45 grados; vigilancia reiniciada."));
     }
@@ -438,8 +448,14 @@ void leerSensores(TGLectura& l) {
   // no cumple los 5 s, se omite `inclinacion` en esta lectura (NAN) para que
   // la biblioteca no dispare la alarma antes de tiempo. Ya confirmada, se
   // manda el valor real y la biblioteca envía la alarma con código 4.
-  bool inclinacionPendiente = (inclinacionDeg > UMBRAL_ORIENTACION_DEG) && !orientacionConfirmada;
+  // Si la alarma ya está activa se manda siempre el valor real.
+  bool inclinacionPendiente = (inclinacionDeg > UMBRAL_ORIENTACION_DEG) &&
+                              !orientacionConfirmada && !alarmaOrientacionActiva;
   l.inclinacion = inclinacionPendiente ? NAN : inclinacionDeg;
+  if (!inclinacionPendiente) {
+    // Mismo estado que lleva la biblioteca para la alarma de orientación.
+    alarmaOrientacionActiva = (inclinacionDeg > UMBRAL_ORIENTACION_DEG);
+  }
 
   actualizarLedAlerta(true, estBat, accelG, inclinacionDeg);
 

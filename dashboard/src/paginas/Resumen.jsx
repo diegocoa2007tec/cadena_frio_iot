@@ -35,7 +35,7 @@ export default function Resumen() {
     },
     [direccion], refresco,
   );
-  // 2. Última activación del buzzer o motor (nodo 5), para la columna Lectura
+  // 2. Última activación del buzzer (nodo 5), para la columna Lectura
   const act = usePeticion(
     (signal) => estados(direccion, { nodoId: NODO_ACTUADORES, limite: LIMITE_ESTADOS }, { signal }),
     [direccion], refresco,

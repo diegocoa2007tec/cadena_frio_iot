@@ -14,7 +14,7 @@ export const SENSORES = {
   2: { nombre: "Temperatura 2", sensor: "Termómetro", vigila: "Temperatura y humedad de la caja" },
   3: { nombre: "Apertura", sensor: "Fotorresistencia", vigila: "Si la caja se abrió" },
   4: { nombre: "Impacto", sensor: "Acelerómetro", vigila: "Golpes y orientación de la caja" },
-  5: { nombre: "Actuadores", sensor: "Buzzer y motor de vibración", vigila: "Avisos físicos de alarma" },
+  5: { nombre: "Actuadores", sensor: "Buzzer", vigila: "Avisos físicos de alarma" },
 };
 
 // Los nodos 1 y 2 trabajan por turnos: solo uno reporta y el otro duerme.

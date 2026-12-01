@@ -32,7 +32,7 @@ function lecturaDe(nodoId, est, lecturas, activacion) {
   }
   if (nodoId === 5) {
     if (activacion === undefined) return null;   // todavía no llega /api/estados
-    if (!activacion) return { valor: "Sin activaciones", estado: { nivel: null, texto: "Buzzer y motor en reposo" } };
+    if (!activacion) return { valor: "Sin activaciones", estado: { nivel: null, texto: "Buzzer en reposo" } };
     return {
       valor: `Por ${textoTipoAlarma(activacion.tipo).toLowerCase()}`,
       estado: { nivel: "aviso", texto: `Activado ${formatearFechaHora(activacion.ts)}` },

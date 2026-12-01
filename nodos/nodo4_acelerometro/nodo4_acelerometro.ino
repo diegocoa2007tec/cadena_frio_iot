@@ -7,6 +7,14 @@
 //   Nodo 4: temp, accel (g), inclinacion (grados), bat
 //   (Configurar NODO_ID = 4 y credenciales Wi-Fi 2.4 GHz en config.h)
 //
+// Alarma de orientación (tipo "orientacion", código ESP-NOW 4):
+//   Se envía solo cuando la inclinación se mantiene arriba de 45° durante
+//   más de 5 s seguidos. El sketch vigila la inclinación cada 250 ms en
+//   loop(); mientras la inclinación no cumpla los 5 s, la lectura que se
+//   entrega a la biblioteca omite `inclinacion` (NAN) para que no dispare
+//   antes de tiempo. Al cumplirse, se llama nodo.medirAhora() y la
+//   biblioteca manda la alarma por ESP-NOW (nodo 5 hace el pitido) y MQTT.
+//
 // Comandos por Monitor Serie (115200 baudios):
 //   'c' -> recalibrar GY-61 (mantener plano y quieto)
 //   'b' -> imprimir diagnóstico detallado de batería
@@ -46,6 +54,18 @@ const float MV_MAX_VALIDO = 3050.0f;
 const float ALERTA_INCLINACION_DEG = 30.0f;  // Alerta si supera 30° de inclinación
 const float ALERTA_ACCEL_DELTA_G   = 0.50f;  // Alerta si |accel - 1.0g| > 0.50g
 
+// ---------------- ALARMA DE ORIENTACIÓN (CÓDIGO 4) ----------------
+// Se pueden sobrescribir en config.h si hace falta.
+#ifndef UMBRAL_ORIENTACION_DEG
+  #define UMBRAL_ORIENTACION_DEG 45.0f       // Igual al umbral de la biblioteca (contrato v3.1)
+#endif
+#ifndef TIEMPO_ORIENTACION_MS
+  #define TIEMPO_ORIENTACION_MS 5000UL       // Debe sostenerse más de 5 s
+#endif
+#ifndef PERIODO_MUESTREO_INCL_MS
+  #define PERIODO_MUESTREO_INCL_MS 250UL     // Vigilancia rápida entre ciclos de la biblioteca
+#endif
+
 // ---------------- BATERÍA 18650 (CANAL 3 DEL MUX) ----------------
 const float BAT_R1_OHM = 220.0f;
 const float BAT_R2_OHM = 220.0f;
@@ -76,6 +96,11 @@ bool nodoIniciado = false;
 EstadoBateria estadoBateriaAnterior = BAT_DESC;
 unsigned long ultimoAvisoBatMs = 0;
 wl_status_t ultimoEstadoWifi = WL_IDLE_STATUS;
+
+// Vigilancia de orientación
+unsigned long inicioInclinacionMs = 0;      // 0 = inclinación normal
+unsigned long ultimoMuestreoInclMs = 0;
+bool orientacionConfirmada = false;         // true = ya pasó más de 5 s arriba de 45°
 
 // ---------------- UTILIDADES DE RED (SOLO LECTURA) ----------------
 const char *textoEstadoWifi(wl_status_t st) {
@@ -184,6 +209,66 @@ bool calibrarGY61() {
   Serial.printf("[CAL] Offsets OK -> X: %.1f mV | Y: %.1f mV | Z: %.1f mV\n",
                 offX, offY, offZ);
   return true;
+#endif
+}
+
+// ---------------- VIGILANCIA DE ORIENTACIÓN (> 45° POR MÁS DE 5 s) ----------------
+void reiniciarVigilanciaOrientacion() {
+  inicioInclinacionMs = 0;
+  orientacionConfirmada = false;
+}
+
+// Lee los tres ejes y calcula la inclinación. Devuelve false si la lectura es inválida.
+bool leerInclinacionRapida(float &inclinacionDeg) {
+  float mvX = leerCanalmV(LOW, LOW);
+  float mvY = leerCanalmV(LOW, HIGH);
+  float mvZ = leerCanalmV(HIGH, LOW);
+  if (!lecturaEnRango(mvX, mvY, mvZ)) return false;
+
+  float gX = mVaG(mvX, offX);
+  float gY = mVaG(mvY, offY);
+  float gZ = mVaG(mvZ, offZ);
+  float accelG = sqrtf(gX * gX + gY * gY + gZ * gZ);
+  inclinacionDeg = calcularInclinacionDeg(gZ, accelG);
+  return true;
+}
+
+// Se llama en cada loop(). Muestrea cada 250 ms y confirma la mala orientación
+// cuando todas las muestras de más de 5 s seguidos estuvieron arriba de 45°.
+void vigilarOrientacion() {
+#if !SIMULAR
+  unsigned long ahora = millis();
+  if (ahora - ultimoMuestreoInclMs < PERIODO_MUESTREO_INCL_MS) return;
+  ultimoMuestreoInclMs = ahora;
+
+  float incl = 0.0f;
+  bool valida = leerInclinacionRapida(incl);
+
+  if (!valida || incl <= UMBRAL_ORIENTACION_DEG) {
+    if (inicioInclinacionMs != 0 || orientacionConfirmada) {
+      Serial.println(F("[ORI] Inclinacion de vuelta bajo 45 grados; vigilancia reiniciada."));
+    }
+    reiniciarVigilanciaOrientacion();
+    return;
+  }
+
+  // Inclinación arriba de 45°
+  if (inicioInclinacionMs == 0) {
+    inicioInclinacionMs = ahora;
+    if (inicioInclinacionMs == 0) inicioInclinacionMs = 1;  // 0 está reservado para "normal"
+    Serial.printf("[ORI] Inclinacion de %.1f grados; confirmando %lu s...\n",
+                  incl, TIEMPO_ORIENTACION_MS / 1000UL);
+    return;
+  }
+
+  if (!orientacionConfirmada && (ahora - inicioInclinacionMs > TIEMPO_ORIENTACION_MS)) {
+    orientacionConfirmada = true;
+    Serial.printf("[ORI] Mala orientacion confirmada (%.1f grados por mas de %lu s) -> alarma orientacion (codigo 4)\n",
+                  incl, TIEMPO_ORIENTACION_MS / 1000UL);
+    if (nodoIniciado) {
+      nodo.medirAhora();  // La biblioteca lee de inmediato y manda la alarma por ESP-NOW y MQTT
+    }
+  }
 #endif
 }
 
@@ -348,16 +433,23 @@ void leerSensores(TGLectura& l) {
   float inclinacionDeg = calcularInclinacionDeg(gZ, accelG);
 
   l.accel = accelG;
-  l.inclinacion = inclinacionDeg;
+
+  // Alarma de orientación: mientras la inclinación pasa de 45° pero todavía
+  // no cumple los 5 s, se omite `inclinacion` en esta lectura (NAN) para que
+  // la biblioteca no dispare la alarma antes de tiempo. Ya confirmada, se
+  // manda el valor real y la biblioteca envía la alarma con código 4.
+  bool inclinacionPendiente = (inclinacionDeg > UMBRAL_ORIENTACION_DEG) && !orientacionConfirmada;
+  l.inclinacion = inclinacionPendiente ? NAN : inclinacionDeg;
 
   actualizarLedAlerta(true, estBat, accelG, inclinacionDeg);
 
+  const char *marcaIncl = inclinacionPendiente ? " (confirmando, no se envia)" : "";
   if (isnan(batV)) {
-    Serial.printf("[SENS] X:%+.2fg Y:%+.2fg Z:%+.2fg | |a|:%.2fg | incl:%5.1f deg | BAT:N/A\n",
-                  gX, gY, gZ, accelG, inclinacionDeg);
+    Serial.printf("[SENS] X:%+.2fg Y:%+.2fg Z:%+.2fg | |a|:%.2fg | incl:%5.1f deg%s | BAT:N/A\n",
+                  gX, gY, gZ, accelG, inclinacionDeg, marcaIncl);
   } else {
-    Serial.printf("[SENS] X:%+.2fg Y:%+.2fg Z:%+.2fg | |a|:%.2fg | incl:%5.1f deg | BAT:%.2fV\n",
-                  gX, gY, gZ, accelG, inclinacionDeg, batV);
+    Serial.printf("[SENS] X:%+.2fg Y:%+.2fg Z:%+.2fg | |a|:%.2fg | incl:%5.1f deg%s | BAT:%.2fV\n",
+                  gX, gY, gZ, accelG, inclinacionDeg, marcaIncl, batV);
   }
 #endif
 }
@@ -372,6 +464,7 @@ void procesarComandosSerial() {
       case 'c':
       case 'C':
         calibrarGY61();
+        reiniciarVigilanciaOrientacion();
         break;
       case 'b':
       case 'B':
@@ -429,6 +522,7 @@ void loop() {
   if (nodoIniciado) {
     nodo.loop();  // Sin delay() largos: Wi-Fi, MQTT y ESP-NOW dependen de esto
   }
+  vigilarOrientacion();  // Inclinación > 45° por más de 5 s -> alarma código 4
   monitorearRed();
   procesarComandosSerial();
 }

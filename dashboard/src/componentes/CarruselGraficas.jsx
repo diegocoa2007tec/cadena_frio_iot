@@ -77,11 +77,13 @@ export default function CarruselGraficas({ prefijo, alto = 300, refresco, recarg
   const conf = RANGOS.find((r) => r.id === rangoValido);
   const intervalo = conf.intervalo === "hora" ? "hora" : "minuto";
 
-  // El rango se calcula en cada petición: "Actualizar" lo recorre hasta ahora
+  // El rango se calcula en cada petición: "Actualizar" lo recorre hasta ahora.
+  // Los datos llevan el id de su gráfica: al cambiar de gráfica, el primer render
+  // todavía trae los de la anterior y no deben pintarse con la gráfica nueva.
   const p = usePeticion(
     async (signal) => {
       const r = rangoDesde(rangoValido);
-      return { ...(await g.cargar(direccion, r, signal)), rango: r };
+      return { ...(await g.cargar(direccion, r, signal)), rango: r, grafica: g.id };
     },
     [direccion, rangoValido, g.id], refresco,
   );
@@ -95,7 +97,8 @@ export default function CarruselGraficas({ prefijo, alto = 300, refresco, recarg
   }, [recarga, recargar]);
 
   const mover = (paso) => setIndice((indice + paso + GRAFICAS.length) % GRAFICAS.length);
-  const props = { datos: p.datos, alto, largo: rangoValido === "7d", frase: conf.frase, pasoMs: intervalo === "hora" ? 3600000 : 60000 };
+  const datos = p.datos?.grafica === g.id ? p.datos : null;
+  const props = { datos, alto, largo: rangoValido === "7d", frase: conf.frase, pasoMs: intervalo === "hora" ? 3600000 : 60000 };
 
   return (
     <section className="tarjeta p-4" aria-roledescription="carrusel" aria-label="Gráficas">
@@ -120,7 +123,7 @@ export default function CarruselGraficas({ prefijo, alto = 300, refresco, recarg
         </div>
       </div>
 
-      {p.datos ? (
+      {datos ? (
         <>
           {p.error ? <AvisoError compacto error={p.error} onReintentar={p.recargar} /> : null}
           {g.id === "caja" ? <GraficaCaja key={g.id} {...props} /> : null}
@@ -171,7 +174,8 @@ function GraficaCaja({ datos, alto, largo, frase }) {
   const [comoTabla, setComoTabla] = useState(false);
   const c = coloresGrafica(tema);
   const { grid, eje } = propsEjes(c);
-  const filas = serieCaja(datos.temp.series, NODOS_TEMPERATURA);
+  const lista = datos.temp?.series ?? [];
+  const filas = serieCaja(lista, NODOS_TEMPERATURA);
   if (!filas.length) {
     return (
       <Vacio alto={alto} titulo={`No hay lecturas de temperatura de la caja en ${frase}.`}>
@@ -180,7 +184,7 @@ function GraficaCaja({ datos, alto, largo, frase }) {
     );
   }
   const caja = resumenCaja(filas);
-  const porNodo = resumenSeries(datos.temp.series.filter((s) => NODOS_TEMPERATURA.includes(s.nodo_id)));
+  const porNodo = resumenSeries(lista.filter((s) => NODOS_TEMPERATURA.includes(s.nodo_id)));
   const dominioX = [new Date(datos.rango.desde).getTime(), new Date(datos.rango.hasta).getTime()];
   const texto = `Temperatura de la caja: última ${caja.ultimo.toFixed(1)} °C, mínima ${caja.min.toFixed(1)}, máxima ${caja.max.toFixed(1)}`
     + (fueraDeRango(caja.min) || fueraDeRango(caja.max) ? " (salió de 2–8 °C)." : ".");

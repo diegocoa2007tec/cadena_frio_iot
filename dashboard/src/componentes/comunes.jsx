@@ -285,9 +285,10 @@ export function TarjetaDato({ titulo, valor, unidad, estado, comparacion, childr
 
 // ------------------------------------------------------------ etiquetas
 
-const ESTILO_PUNTO = { en_linea: "bg-bien", fuera_de_linea: "bg-alerta", sin_datos: "bg-texto-3" };
+const ESTILO_PUNTO = { en_linea: "bg-bien", modo_dormir: "bg-acento", fuera_de_linea: "bg-alerta", sin_datos: "bg-texto-3" };
 const ESTILO_INSIGNIA = {
   en_linea: "text-bien",
+  modo_dormir: "text-acento",
   fuera_de_linea: "text-alerta",
   sin_datos: "text-texto-2",
 };

@@ -1,33 +1,65 @@
 import { WifiOff } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
-import { estadoNodo } from "../utils/nodos.js";
+import {
+  lecturaApertura, lecturaImpacto, lecturaTemperatura, lecturasDeNodo,
+} from "../utils/lecturas.js";
+import { NODOS_TEMPERATURA, estadoNodo, etiquetaNodo, textoTipoAlarma } from "../utils/nodos.js";
 import { formatearFechaHora, formatearHora, haceCuanto } from "../utils/tiempo.js";
-import { estadoBateria, estadoTemperatura } from "../utils/umbrales.js";
+import { estadoBateria } from "../utils/umbrales.js";
 import { ChipNodo, EstadoDato, InsigniaEstado, Tabla, ValorBateria } from "./comunes.jsx";
 
 const COLUMNAS = [
-  { texto: "Nodo" }, { texto: "Conexión" }, { texto: "Temperatura", num: true }, { texto: "Batería", num: true },
+  { texto: "Nodo" }, { texto: "Conexión" }, { texto: "Lectura", num: true }, { texto: "Batería", num: true },
 ];
 
+/** Lo que va en la columna Lectura según el sensor del nodo: { valor, estado, ts } o null. */
+function lecturaDe(nodoId, est, lecturas, activacion) {
+  const l = lecturasDeNodo(lecturas, nodoId);
+  if (NODOS_TEMPERATURA.includes(nodoId)) {
+    if (est.clave === "modo_dormir") return { valor: "Modo dormir", estado: { nivel: null, texto: "Turno de descanso" } };
+    const r = lecturaTemperatura(l.temp?.valor);
+    return r && { ...r, ts: l.temp.ts_nodo };
+  }
+  if (nodoId === 3) {
+    const r = lecturaApertura(l.luz?.valor, l.apertura?.valor);
+    const ts = [l.luz?.ts_nodo, l.apertura?.ts_nodo].filter(Boolean).sort().at(-1);
+    return r && { ...r, ts };
+  }
+  if (nodoId === 4) {
+    const r = lecturaImpacto(l.accel?.valor, l.inclinacion?.valor);
+    const ts = [l.accel?.ts_nodo, l.inclinacion?.ts_nodo].filter(Boolean).sort().at(-1);
+    return r && { ...r, ts };
+  }
+  if (nodoId === 5) {
+    if (activacion === undefined) return null;   // todavía no llega /api/estados
+    if (!activacion) return { valor: "Sin activaciones", estado: { nivel: null, texto: "Buzzer y motor en reposo" } };
+    return {
+      valor: `Por ${textoTipoAlarma(activacion.tipo).toLowerCase()}`,
+      estado: { nivel: "aviso", texto: `Activado ${formatearFechaHora(activacion.ts)}` },
+      ts: activacion.ts,
+    };
+  }
+  return null;
+}
+
 /**
- * Estado por nodo: mismos datos de /api/nodos/estado y ultima_temp de /api/resumen.
- * Cada valor va con su estado en palabras (umbrales.js). Cada fila lleva al detalle.
+ * Estado por nodo: /api/nodos/estado, las últimas lecturas de /api/nodos/ultima y la
+ * última activación del nodo 5 (/api/estados). Cada fila lleva al detalle.
  */
-export default function TablaNodos({ nodos, temps }) {
+export default function TablaNodos({ nodos, lecturas, activacion }) {
   const navegar = useNavigate();
   return (
     <Tabla columnas={COLUMNAS} alto="" etiqueta="Estado por nodo">
       {nodos.map((n) => {
-        const est = estadoNodo(n);
-        const t = temps.get(n.nodo_id);
-        const et = t ? estadoTemperatura(t.valor) : null;
+        const est = estadoNodo(n, nodos);
+        const lectura = lecturaDe(n.nodo_id, est, lecturas, activacion);
         const eb = estadoBateria(n.bat);
         return (
           <tr key={n.nodo_id} onClick={() => navegar(`/nodo/${n.nodo_id}`)}
             className="cursor-pointer align-top transition-colors hover:bg-superficie-2">
-            <td className="whitespace-nowrap px-3 py-2" title={n.nombre}>
+            <td className="whitespace-nowrap px-3 py-2">
               <Link to={`/nodo/${n.nodo_id}`} onClick={(e) => e.stopPropagation()} className="rounded-sm hover:underline">
-                <ChipNodo nodoId={n.nodo_id} />
+                <ChipNodo nodoId={n.nodo_id}>{etiquetaNodo(n.nodo_id)}</ChipNodo>
               </Link>
             </td>
             <td className="whitespace-nowrap px-3 py-2">
@@ -42,15 +74,15 @@ export default function TablaNodos({ nodos, temps }) {
                 </span>
               ) : null}
             </td>
-            <td className="px-3 py-2 text-right" title={t ? `Lectura de las ${formatearHora(t.ts_nodo)}` : undefined}>
-              {t ? (
+            <td className="px-3 py-2 text-right" title={lectura?.ts ? `Lectura de las ${formatearHora(lectura.ts)}` : undefined}>
+              {lectura ? (
                 <>
-                  <span className={`numero block whitespace-nowrap font-semibold ${et.nivel === "alerta" ? "text-alerta" : "text-texto"}`}>
-                    {Number(t.valor).toFixed(1)} °C
+                  <span className={`numero block font-semibold ${lectura.estado?.nivel === "alerta" ? "text-alerta" : "text-texto"}`}>
+                    {lectura.valor}
                   </span>
-                  <EstadoDato estado={et} />
+                  <EstadoDato estado={lectura.estado} />
                 </>
-              ) : <span className="text-xs text-texto-2">{n.nodo_id === 5 ? "Sin sensor" : "Sin dato"}</span>}
+              ) : <span className="text-xs text-texto-2">Sin dato</span>}
             </td>
             <td className="px-3 py-2 text-right">
               {n.bat == null ? <span className="text-xs text-texto-2">Sin dato</span> : (

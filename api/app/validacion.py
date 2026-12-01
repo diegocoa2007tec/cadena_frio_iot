@@ -17,7 +17,8 @@ SEQ_MAX = 4294967295  # INT UNSIGNED
 # Contrato v3: tipos de alarma y estados acordados. Lo que no esté aquí se
 # guarda igual, pero deja un WARNING en el log.
 TIPOS_ALARMA = ("temperatura", "apertura", "impacto", "orientacion", "bateria", "sin_comunicacion")
-ESTADOS_ACORDADOS = ("en_linea", "desconexion_anormal", "bateria_baja")
+# "dormido": el nodo 1 o 2 avisa antes de su turno de descanso (se desconecta limpio, sin LWT)
+ESTADOS_ACORDADOS = ("en_linea", "desconexion_anormal", "bateria_baja", "dormido")
 PREFIJO_ACTUANDO = "actuando:"
 
 

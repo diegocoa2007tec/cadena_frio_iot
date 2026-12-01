@@ -8,14 +8,23 @@ React + Vite (JavaScript), Recharts, Tailwind CSS (v4), íconos lucide-react y t
 
 | Ruta | Qué muestra | Endpoints |
 |---|---|---|
-| `/` Resumen | nodos en línea, lecturas fuera de 2–8 °C y alarmas de 24 h, última temperatura y una tarjeta por nodo. Se refresca cada 15 s (con pausa) | `/api/resumen`, `/api/nodos/estado` |
-| `/grafica` | temperatura de cada nodo con la franja de 2 a 8 °C; 1 h, 6 h, 24 h (por minuto) o 7 días (por hora) | `/api/series` |
+| `/` Resumen | veredicto; temperatura de la caja (del nodo 1 o 2 que esté despierto), nodos reportando (meta 4 de 4: el de temperatura dormido no cuenta), lecturas fuera de 2–8 °C y alarmas de 24 h; carrusel de gráficas y tabla Estado por nodo con la lectura de cada sensor. Se refresca cada 15 s (con pausa) | `/api/resumen`, `/api/nodos/estado`, `/api/nodos/ultima`, `/api/estados?nodo_id=5`, `/api/series` |
+| `/grafica` | carrusel de tres gráficas (Anterior / Siguiente, 1 de 3): temperatura de la caja (una sola línea con los nodos 1 y 2), impacto y orientación (nodo 4, límite de 45°) y apertura (nodo 3). Cada una con 1 h, 6 h, 24 h (por minuto) o 7 días (por hora) y "Ver como tabla" | `/api/series` |
 | `/nodo/:id` | últimos valores y una gráfica por variable (luz y apertura como Abierta/Cerrada) | `/api/nodos/ultima`, `/api/nodos/estado`, `/api/mediciones` |
 | `/alarmas` | tabla de alarmas con filtros por tipo, nodo y periodo; cada 15 s (con pausa) | `/api/alarmas` |
 | `/bitacora` | historial de estados; los `actuando:<tipo>` del nodo 5 salen como "Actuador activado por <tipo>" | `/api/estados` |
 | `/configuracion` | dirección de la API (se guarda en el navegador) y estado de la conexión | `/api/health` |
 
 El indicador del encabezado consulta `/api/health` cada 30 s: **Conectado**, **Sin base de datos** o **Sin conexión**. Si una llamada falla por CORS o porque cambió la URL del túnel, la pantalla dice que revises la dirección de la API.
+
+## Nombres de los sensores y modo dormir
+
+Los nombres de cada nodo viven en `src/utils/nodos.js` (`SENSORES`) y se usan en lugar del `nombre` de la API: 1 Temperatura 1, 2 Temperatura 2, 3 Apertura, 4 Impacto, 5 Actuadores. El menú lateral se llama **Sensores**.
+
+Los nodos 1 y 2 trabajan por turnos. Uno de ellos sale como **Modo dormir** (no como "Fuera de línea") si:
+
+- su último mensaje es el estado `dormido` (lo publica `dormirAvisando()` de la biblioteca antes del deep sleep), o
+- no está en línea, su compañero sí, y no se cayó con el Last Will (`desconexion_anormal` sigue siendo "Fuera de línea").
 
 ## Dirección de la API
 

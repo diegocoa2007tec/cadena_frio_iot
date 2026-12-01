@@ -11,7 +11,8 @@ import { usePeticion } from "../hooks/usePeticion.js";
 import { usePreferencia } from "../hooks/usePreferencia.js";
 import { coloresGrafica } from "../hooks/useTema.js";
 import {
-  ORDEN_VARIABLES, esBinaria, estadoNodo, formatearValor, nombreVariable, textoAbierta,
+  ORDEN_VARIABLES, descripcionNodo, esBinaria, estadoNodo, etiquetaNodo, formatearValor, nombreNodo, nombreVariable,
+  textoAbierta,
 } from "../utils/nodos.js";
 import { puntosMediciones } from "../utils/series.js";
 import { RANGOS, formatearFechaHora, haceCuanto, rangoDesde } from "../utils/tiempo.js";
@@ -50,7 +51,7 @@ export default function DetalleNodo() {
         direccion, { nodoId, variable, desde: r.desde, hasta: r.hasta, limite: LIMITE }, { signal },
       )));
       return {
-        nodo, lecturas, rango: r,
+        nodo, nodos: estado.nodos ?? [], lecturas, rango: r,
         graficas: variables.map((variable, i) => ({
           variable,
           unidad: lecturas.find((l) => l.variable === variable)?.unidad,
@@ -72,7 +73,7 @@ export default function DetalleNodo() {
 
   const c = coloresGrafica(tema);
   const nodo = p.datos?.nodo;
-  const est = nodo ? estadoNodo(nodo) : null;
+  const est = nodo ? estadoNodo(nodo, p.datos.nodos) : null;
   const frase = RANGOS.find((r) => r.id === rangoValido).frase;
 
   return (
@@ -80,16 +81,17 @@ export default function DetalleNodo() {
       <nav className="mb-4 text-xs text-texto-3" aria-label="Ruta">
         <Link to="/" className="hover:text-texto">Resumen</Link>
         <span className="mx-1.5" aria-hidden="true">/</span>
-        <span className="text-texto-2">Nodo {nodoId}</span>
+        <span className="text-texto-2">{etiquetaNodo(nodoId)}</span>
       </nav>
 
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-3">
-            <ChipNodo nodoId={nodoId} />
+            <ChipNodo nodoId={nodoId}>{etiquetaNodo(nodoId)}</ChipNodo>
             {est ? <InsigniaEstado clave={est.clave} texto={est.texto} /> : null}
           </div>
-          <h2 className="mt-1 titulo-seccion">{nodo?.nombre ?? `Nodo ${nodoId}`}</h2>
+          <h2 className="mt-1 titulo-seccion">{nombreNodo(nodoId)}</h2>
+          {descripcionNodo(nodoId) ? <p className="text-sm text-texto-2">{descripcionNodo(nodoId)}</p> : null}
           <p className="numero mt-0.5 text-xs text-texto-2">
             {textoActualizado(p.actualizado, p.cargando)}
             {nodo?.ultimo_mensaje ? ` · último mensaje del nodo ${haceCuanto(nodo.segundos_desde)}` : ""}

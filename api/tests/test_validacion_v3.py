@@ -187,7 +187,7 @@ def test_tipos_del_contrato_sin_warning(cliente_alarmas, caplog):
 def test_listas_del_contrato():
     assert set(TIPOS_ALARMA) == {"temperatura", "apertura", "impacto", "orientacion", "bateria",
                                  "sin_comunicacion"}
-    assert set(ESTADOS_ACORDADOS) == {"en_linea", "desconexion_anormal", "bateria_baja"}
+    assert set(ESTADOS_ACORDADOS) == {"en_linea", "desconexion_anormal", "bateria_baja", "dormido"}
 
 
 def test_nodo_afectado():

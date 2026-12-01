@@ -1,67 +1,86 @@
 // Cálculos de la vista principal. Solo usan lo que ya mandan /api/resumen,
 // /api/nodos/estado y /api/alarmas: no inventan umbrales.
 
-import { estadoNodo, fueraDeRango } from "./nodos.js";
+import { NODOS_TEMPERATURA, estadoNodo, etiquetaNodo, fueraDeRango } from "./nodos.js";
 import { estadoBateria } from "./umbrales.js";
 
-function nombreCorto(nodoId) {
-  return `Nodo ${nodoId}`;
+const esTemperatura = (nodoId) => NODOS_TEMPERATURA.includes(nodoId);
+const nombreTemperatura = `Temperatura (Nodos ${NODOS_TEMPERATURA.join(" y ")})`;
+
+/**
+ * Temperatura de la caja: la última lectura del nodo de temperatura despierto (1 o 2).
+ * Si ninguno está en línea, la más reciente de los dos (despierto=false).
+ * Regresa { nodo_id, valor, ts_nodo, fuera, despierto } o null si no hay lectura.
+ */
+export function temperaturaCaja(ultimaTemp, nodos) {
+  const lecturas = (ultimaTemp ?? []).filter((t) => t && esTemperatura(t.nodo_id)
+    && t.valor !== null && t.valor !== undefined && Number.isFinite(Number(t.valor)));
+  if (!lecturas.length) return null;
+  const enLinea = new Set((nodos ?? []).filter((n) => estadoNodo(n, nodos).clave === "en_linea").map((n) => n.nodo_id));
+  const recientes = [...lecturas].sort((a, b) => new Date(b.ts_nodo ?? 0) - new Date(a.ts_nodo ?? 0));
+  const t = recientes.find((x) => enLinea.has(x.nodo_id)) ?? recientes[0];
+  const valor = Number(t.valor);
+  return { nodo_id: t.nodo_id, valor, ts_nodo: t.ts_nodo ?? null, fuera: fueraDeRango(valor), despierto: enLinea.has(t.nodo_id) };
 }
 
 /**
- * Temperatura ahora, con ultima_temp de /api/resumen:
- * { total, dentro, fuera: [{nodo_id, valor}], min, max } (min/max: {nodo_id, valor}).
+ * Nodos que deben reportar: los nodos 1 y 2 cuentan como uno solo (el que está
+ * despierto), porque el otro está dormido por turno. Con los 5 nodos la meta es 4.
+ * Regresa { reportando, meta, faltan: [texto...] }.
  */
-export function temperaturaAhora(ultimaTemp) {
-  const lecturas = (ultimaTemp ?? []).filter((t) => t && t.valor !== null && t.valor !== undefined
-    && Number.isFinite(Number(t.valor)));
-  if (!lecturas.length) return { total: 0, dentro: 0, fuera: [], min: null, max: null };
-  const fuera = lecturas.filter((t) => fueraDeRango(t.valor))
-    .map((t) => ({ nodo_id: t.nodo_id, valor: Number(t.valor) }));
-  const orden = [...lecturas].sort((a, b) => Number(a.valor) - Number(b.valor));
-  const min = { nodo_id: orden[0].nodo_id, valor: Number(orden[0].valor) };
-  const ult = orden[orden.length - 1];
-  const max = { nodo_id: ult.nodo_id, valor: Number(ult.valor) };
-  return { total: lecturas.length, dentro: lecturas.length - fuera.length, fuera, min, max };
-}
-
-/** Nodos que no están en línea (por /api/nodos/estado), en orden. */
-export function nodosSinReportar(nodos) {
-  return (nodos ?? []).filter((n) => !n.en_linea).map((n) => n.nodo_id);
+export function nodosReportando(nodos) {
+  const lista = nodos ?? [];
+  const temp = lista.filter((n) => esTemperatura(n.nodo_id));
+  const otros = lista.filter((n) => !esTemperatura(n.nodo_id));
+  const faltan = [];
+  let reportando = 0;
+  if (temp.length) {
+    if (temp.some((n) => estadoNodo(n, lista).clave === "en_linea")) reportando++;
+    else faltan.push(nombreTemperatura);
+  }
+  for (const n of otros) {
+    if (n.en_linea) reportando++;
+    else faltan.push(etiquetaNodo(n.nodo_id));
+  }
+  return { reportando, meta: (temp.length ? 1 : 0) + otros.length, faltan };
 }
 
 /**
  * Respuesta a "¿todo en 2–8 °C y todos reportando?":
  * { nivel: "bien" | "aviso" | "alerta", texto, partes: [texto...] }
- * - alerta: alguna temperatura fuera de rango, un nodo con sin_comunicacion activa o
- *   con batería Crítica (umbrales.js).
- * - aviso: un nodo fuera de línea o sin datos, o con estado bateria_baja.
+ * - alerta: la temperatura de la caja fuera de rango, un nodo con sin_comunicacion
+ *   activa o con batería Crítica (umbrales.js).
+ * - aviso: un nodo fuera de línea o sin datos (el de temperatura en modo dormir no
+ *   cuenta), o con estado bateria_baja.
  */
 export function veredicto({ ultimaTemp, nodos }) {
   const alertas = [];
   const avisos = [];
-  const temp = temperaturaAhora(ultimaTemp);
-  if (!temp.total) avisos.push("Sin lecturas de temperatura");
-  for (const t of temp.fuera) {
-    alertas.push(`${nombreCorto(t.nodo_id)} a ${t.valor.toFixed(1)} °C`);
-  }
-  for (const n of nodos ?? []) {
-    const e = estadoNodo(n);
-    if (e.sinComunicacion) alertas.push(`${nombreCorto(n.nodo_id)} sin comunicación`);
-    else if (e.clave === "fuera_de_linea") avisos.push(`${nombreCorto(n.nodo_id)} fuera de línea`);
-    else if (e.clave === "sin_datos") avisos.push(`${nombreCorto(n.nodo_id)} sin datos`);
+  const lista = nodos ?? [];
+  const caja = temperaturaCaja(ultimaTemp, lista);
+  if (!caja) avisos.push("Sin lecturas de temperatura");
+  else if (caja.fuera) alertas.push(`Caja a ${caja.valor.toFixed(1)} °C (${etiquetaNodo(caja.nodo_id)})`);
+
+  const temp = lista.filter((n) => esTemperatura(n.nodo_id));
+  const algunaTempEnLinea = temp.some((n) => estadoNodo(n, lista).clave === "en_linea");
+  for (const n of lista) {
+    const e = estadoNodo(n, lista);
+    const nombre = etiquetaNodo(n.nodo_id);
+    if (e.sinComunicacion) alertas.push(`${nombre} sin comunicación`);
+    else if (e.clave === "fuera_de_linea") avisos.push(`${nombre} fuera de línea`);
+    // Un nodo de temperatura que nunca reportó es normal si el otro está despierto
+    else if (e.clave === "sin_datos" && !(esTemperatura(n.nodo_id) && algunaTempEnLinea)) avisos.push(`${nombre} sin datos`);
     const bat = estadoBateria(n.bat);
-    if (bat.clave === "critica") alertas.push(`${nombreCorto(n.nodo_id)} con batería crítica (≈ ${bat.porcentaje} %)`);
-    else if (n.ultimo_estado?.estado === "bateria_baja") avisos.push(`${nombreCorto(n.nodo_id)} con batería baja`);
+    if (bat.clave === "critica") alertas.push(`${nombre} con batería crítica (≈ ${bat.porcentaje} %)`);
+    else if (n.ultimo_estado?.estado === "bateria_baja") avisos.push(`${nombre} con batería baja`);
   }
-  const total = (nodos ?? []).length;
-  const reportando = total - nodosSinReportar(nodos).length;
+  const r = nodosReportando(lista);
   if (alertas.length) return { nivel: "alerta", texto: "Atención", partes: [...alertas, ...avisos] };
   if (avisos.length) return { nivel: "aviso", texto: "Revisar", partes: avisos };
   return {
     nivel: "bien",
     texto: "Todo en orden",
-    partes: [`Temperaturas en 2–8 °C`, `${reportando} de ${total} nodos reportando`],
+    partes: [`Caja en 2–8 °C`, `${r.reportando} de ${r.meta} nodos reportando`],
   };
 }
 

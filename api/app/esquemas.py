@@ -172,7 +172,7 @@ class RespuestaSeries(BaseModel):
 
 class EstadoFila(BaseModel):
     nodo_id: int
-    estado: str = Field(..., description="en_linea, desconexion_anormal, bateria_baja o actuando:<tipo>")
+    estado: str = Field(..., description="en_linea, desconexion_anormal, bateria_baja, dormido o actuando:<tipo>")
     seq: Optional[int] = None
     pendientes: Optional[int] = None
     deriva_s: Optional[float] = None

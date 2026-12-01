@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { combinarSeries, puntosMediciones, resumenSeries } from "./series.js";
+import {
+  combinarSeries, eventosImpacto, periodosApertura, puntosMediciones, resumenCaja, resumenSeries, serieApertura, serieCaja,
+  serieImpacto,
+} from "./series.js";
 
 describe("combinarSeries", () => {
   it("junta las series por nodo en filas por t, ordenadas", () => {
@@ -43,5 +46,45 @@ describe("resumenSeries", () => {
       { nodo_id: 2, nombre: "B", puntos: [] },
     ]);
     expect(r).toEqual([{ nodo_id: 1, nombre: "A", ultimo: 7.5, min: 4, max: 9, prom: 5.5 }]);
+  });
+});
+
+describe("carrusel", () => {
+  const pt = (t, prom, n = 1, min = prom, max = prom) => ({ t, prom, n, min, max });
+
+  it("serieCaja junta los nodos 1 y 2 en una sola línea e ignora los demás", () => {
+    const series = [
+      { nodo_id: 1, puntos: [pt("2026-11-28T20:00:00Z", 5), pt("2026-11-28T20:01:00Z", 6, 1)] },
+      { nodo_id: 2, puntos: [pt("2026-11-28T20:01:00Z", 9, 3, 8, 10), pt("2026-11-28T20:02:00Z", 7)] },
+      { nodo_id: 3, puntos: [pt("2026-11-28T20:00:00Z", 30)] },
+    ];
+    const f = serieCaja(series);
+    expect(f.map((x) => [x.temp, x.nodos])).toEqual([[5, [1]], [(6 + 27) / 4, [1, 2]], [7, [2]]]);
+    expect(f[1]).toMatchObject({ min: 6, max: 10 });
+    expect(resumenCaja(f)).toMatchObject({ ultimo: 7, nodo: 2, min: 5, max: 10 });
+    expect(resumenCaja([])).toBeNull();
+  });
+
+  it("serieImpacto usa el máximo de accel e inclinación del nodo 4, y eventosImpacto marca golpes y mala orientación", () => {
+    const accel = { series: [{ nodo_id: 4, puntos: [pt("2026-11-28T20:00:00Z", 1, 1, 1, 3.5), pt("2026-11-28T20:01:00Z", 1)] }] };
+    const incl = { series: [{ nodo_id: 4, puntos: [pt("2026-11-28T20:01:00Z", 30, 1, 20, 60)] }] };
+    const f = serieImpacto(accel, incl);
+    expect(f.map((x) => [x.accel, x.inclinacion])).toEqual([[3.5, null], [1, 60]]);
+    const e = eventosImpacto(f, 3, 45);
+    expect(e.map((x) => [x.golpe, x.mala])).toEqual([[false, true], [true, false]]);
+  });
+
+  it("serieApertura y periodosApertura juntan los minutos seguidos con la caja abierta", () => {
+    const luz = { series: [{ nodo_id: 3, puntos: [
+      pt("2026-11-28T20:00:00Z", 0), pt("2026-11-28T20:01:00Z", 0.2, 5, 0, 1), pt("2026-11-28T20:02:00Z", 1),
+      pt("2026-11-28T20:03:00Z", 0), pt("2026-11-28T20:05:00Z", 1),
+    ] }] };
+    const f = serieApertura([luz, { series: [] }]);
+    expect(f.map((x) => x.abierta)).toEqual([0, 1, 1, 0, 1]);
+    const p = periodosApertura(f, 60000);
+    expect(p.map((x) => [new Date(x.desde).toISOString(), x.intervalos])).toEqual([
+      ["2026-11-28T20:05:00.000Z", 1], ["2026-11-28T20:01:00.000Z", 2],
+    ]);
+    expect(p[1].hasta - p[1].desde).toBe(120000);
   });
 });

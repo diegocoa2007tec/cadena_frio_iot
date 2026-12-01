@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  detalleAlarma, estadoNodo, filtrarPorNodo, formatearValor, fueraDeRango, formatearMedidaAlarma, promedioTemp, textoAbierta, textoEstado,
+  descripcionNodo, detalleAlarma, enModoDormir, estadoNodo, etiquetaNodo, filtrarPorNodo, nombreNodo, formatearValor, fueraDeRango, formatearMedidaAlarma, promedioTemp, textoAbierta, textoEstado,
 } from "./nodos.js";
 
 const base = {
@@ -27,6 +27,49 @@ describe("estadoNodo", () => {
     const n3 = { ...base, nodo_id: 3, en_linea: false, segundos_desde: 530,
       sin_comunicacion: { activa: true, ts: "2026-11-28T20:02:00.300Z", umbral: 35 } };
     expect(estadoNodo(n3)).toEqual({ clave: "fuera_de_linea", texto: "Fuera de línea", sinComunicacion: true });
+  });
+});
+
+describe("nombres de los sensores", () => {
+  it("número más nombre, y descripción por lo que mide", () => {
+    expect(etiquetaNodo(3)).toBe("Nodo 3 · Apertura");
+    expect(nombreNodo(4)).toBe("Impacto");
+    expect(descripcionNodo(3)).toBe("Fotorresistencia · si la caja se abrió");
+    expect(etiquetaNodo(9)).toBe("Nodo 9");
+  });
+});
+
+describe("modo dormir (nodos 1 y 2 por turnos)", () => {
+  const aviso = { estado: "dormido", ts_nodo: "2026-11-28T20:09:50.000Z", ts_recepcion: "2026-11-28T20:09:50.200Z" };
+  const n1 = { ...base, nodo_id: 1 };
+  const n2 = { ...base, nodo_id: 2, en_linea: false, ultimo_mensaje: null, segundos_desde: null };
+
+  it("el que no está en línea mientras su compañero sí, está en modo dormir", () => {
+    expect(estadoNodo(n2, [n1, n2])).toMatchObject({ clave: "modo_dormir", texto: "Modo dormir" });
+    expect(estadoNodo(n1, [n1, n2]).clave).toBe("en_linea");
+  });
+
+  it("el aviso \"dormido\" cuenta aunque siga dentro de los 120 s de en_linea", () => {
+    const d = { ...n1, ultimo_estado: aviso };
+    expect(enModoDormir(d, [d])).toBe(true);
+  });
+
+  it("si mandó algo después del aviso, ya despertó", () => {
+    const d = { ...n1, ultimo_estado: aviso, ultimo_mensaje: "2026-11-28T20:10:30.000Z" };
+    expect(enModoDormir(d, [d])).toBe(false);
+  });
+
+  it("una desconexión anormal (LWT) sigue siendo Fuera de línea", () => {
+    const lwt = { ...n2, ultimo_mensaje: "2026-11-28T20:00:00.000Z",
+      ultimo_estado: { estado: "desconexion_anormal", ts_recepcion: "2026-11-28T20:00:00.000Z" } };
+    expect(estadoNodo(lwt, [n1, lwt]).clave).toBe("fuera_de_linea");
+  });
+
+  it("sin compañero en línea es Fuera de línea, y los nodos 3 a 5 nunca duermen", () => {
+    const off1 = { ...n1, en_linea: false };
+    expect(estadoNodo(off1, [off1, n2]).clave).toBe("fuera_de_linea");
+    const n3 = { ...base, nodo_id: 3, en_linea: false };
+    expect(enModoDormir(n3, [n1, n3])).toBe(false);
   });
 });
 

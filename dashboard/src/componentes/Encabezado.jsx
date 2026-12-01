@@ -5,12 +5,12 @@ import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, matchPath, useLocation } from "react-router-dom";
 import { useApi } from "../contexto/ApiContexto.jsx";
 import { colorNodo } from "../hooks/useTema.js";
-import { NODOS } from "../utils/nodos.js";
+import { NODOS, etiquetaNodo, nombreNodo } from "../utils/nodos.js";
 
 const SECCIONES = [
   { to: "/", texto: "Resumen", end: true },
   { to: "/grafica", texto: "Gráfica" },
-  { nodos: true, texto: "Nodos" },
+  { nodos: true, texto: "Sensores" },
   { to: "/alarmas", texto: "Alarmas" },
   { to: "/bitacora", texto: "Bitácora" },
   { to: "/configuracion", texto: "Configuración" },
@@ -19,10 +19,10 @@ const SECCIONES = [
 /** Título de la sección según la ruta (va en el encabezado). */
 export function tituloDeRuta(ruta) {
   const nodo = matchPath("/nodo/:id", ruta);
-  if (nodo) return `Nodo ${nodo.params.id}`;
+  if (nodo) return etiquetaNodo(Number(nodo.params.id));
   return {
     "/": "Resumen",
-    "/grafica": "Gráfica de temperatura",
+    "/grafica": "Gráficas",
     "/alarmas": "Alarmas",
     "/bitacora": "Bitácora de estados",
     "/configuracion": "Configuración",
@@ -74,7 +74,7 @@ function Navegacion() {
                       isActive ? "bg-acento-suave font-medium text-acento" : "text-texto-2 hover:bg-superficie-2 hover:text-texto"}`}
                   >
                     <span className="size-2 rounded-sm" style={{ background: colorNodo(tema, n) }} aria-hidden="true" />
-                    Nodo {n}
+                    {nombreNodo(n)}
                   </NavLink>
                 ))}
               </div>

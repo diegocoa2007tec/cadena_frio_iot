@@ -1,45 +1,47 @@
-import { Link } from "react-router-dom";
-import { alarmas, nodosEstado, resumen, series } from "../api/cliente.js";
+import { useState } from "react";
+import { alarmas, estados, nodosEstado, nodosUltima, resumen } from "../api/cliente.js";
+import CarruselGraficas from "../componentes/CarruselGraficas.jsx";
 import {
-  AvisoError, CabezaPagina, Cargando, ControlRefresco, EsqueletoGrafica, EsqueletoKpi, EsqueletoTabla, EstadoVacio,
+  AvisoError, CabezaPagina, Cargando, ControlRefresco, EsqueletoKpi, EsqueletoTabla, EstadoVacio,
   Esqueleto, TarjetaDato, Veredicto, textoActualizado,
 } from "../componentes/comunes.jsx";
-import GraficaTemperatura from "../componentes/GraficaTemperatura.jsx";
 import TablaNodos from "../componentes/TablaNodos.jsx";
 import { useApi } from "../contexto/ApiContexto.jsx";
 import { usePeticion } from "../hooks/usePeticion.js";
 import { usePreferencia } from "../hooks/usePreferencia.js";
-import { textoTipoAlarma } from "../utils/nodos.js";
-import { compararAlarmas, nodosSinReportar, temperaturaAhora, veredicto } from "../utils/resumen.js";
-import { formatearFechaHora, rangoDesde } from "../utils/tiempo.js";
+import { ultimaActivacion } from "../utils/lecturas.js";
+import { etiquetaNodo, textoTipoAlarma } from "../utils/nodos.js";
+import { compararAlarmas, nodosReportando, temperaturaCaja, veredicto } from "../utils/resumen.js";
+import { formatearFechaHora, formatearHora } from "../utils/tiempo.js";
 
 const REFRESCO_MS = 15000;
 const LIMITE_ALARMAS = 500;     // máximo de /api/alarmas
 const HORA_MS = 3600 * 1000;
-
-const lista = (ids) => ids.map((id) => `Nodo ${id}`).join(", ");
+const NODO_ACTUADORES = 5;
+const LIMITE_ESTADOS = 200;     // estados del nodo 5 en los que se busca la última activación
 
 export default function Resumen() {
   const { direccion } = useApi();
   const [pausado, setPausado] = usePreferencia("thermaguard.pausa_resumen", false);
   const refresco = { intervaloMs: REFRESCO_MS, pausado };
 
-  // 1. KPIs, veredicto y tabla de nodos (las mismas llamadas de antes)
+  // 1. KPIs, veredicto y tabla de nodos
   const p = usePeticion(
     async (signal) => {
-      const [r, e] = await Promise.all([resumen(direccion, { signal }), nodosEstado(direccion, { signal })]);
-      return { resumen: r, nodos: e.nodos ?? [], enLineaSeg: e.en_linea_seg };
+      const [r, e, u] = await Promise.all([
+        resumen(direccion, { signal }), nodosEstado(direccion, { signal }), nodosUltima(direccion, { signal }),
+      ]);
+      return { resumen: r, nodos: e.nodos ?? [], enLineaSeg: e.en_linea_seg, lecturas: u.lecturas ?? [] };
     },
     [direccion], refresco,
   );
-  // 2. Tendencia de las últimas 6 h (la misma llamada de la pantalla Gráfica)
-  const g = usePeticion(
-    (signal) => {
-      const r = rangoDesde("6h");
-      return series(direccion, { variable: "temp", intervalo: r.intervalo, desde: r.desde, hasta: r.hasta }, { signal });
-    },
+  // 2. Última activación del buzzer o motor (nodo 5), para la columna Lectura
+  const act = usePeticion(
+    (signal) => estados(direccion, { nodoId: NODO_ACTUADORES, limite: LIMITE_ESTADOS }, { signal }),
     [direccion], refresco,
   );
+  // El carrusel pide sus propias series; este contador lo hace recargar con "Actualizar"
+  const [recargaGraficas, setRecargaGraficas] = useState(0);
   // 3. Alarmas de 48 h, para comparar las últimas 24 h contra las 24 h anteriores
   const a = usePeticion(
     (signal) => alarmas(direccion, {
@@ -50,10 +52,11 @@ export default function Resumen() {
 
   const recargarTodo = () => {
     p.recargar();
-    g.recargar();
+    act.recargar();
     a.recargar();
+    setRecargaGraficas((n) => n + 1);
   };
-  const cargando = p.cargando || g.cargando || a.cargando;
+  const cargando = p.cargando || act.cargando || a.cargando;
   const r = p.datos?.resumen;
   const v = p.datos ? veredicto({ ultimaTemp: r.ultima_temp, nodos: p.datos.nodos }) : null;
 
@@ -80,31 +83,13 @@ export default function Resumen() {
         ) : null}
       </div>
 
-      {/* Tendencia y estado por nodo */}
+      {/* Gráficas y estado por nodo */}
       <div className="mt-4 grid grid-cols-12 gap-4">
-        <section className="tarjeta col-span-12 p-4 xl:col-span-7" aria-labelledby="titulo-tendencia">
-          <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-            <h2 id="titulo-tendencia" className="titulo-seccion">
-              Temperatura por nodo (°C) <span className="text-sm font-normal text-texto-2">· promedio por minuto, últimas 6 h</span>
-            </h2>
-            <Link to="/grafica" className="text-xs font-medium text-acento hover:underline">Más rangos</Link>
-          </div>
-          {g.datos ? (
-            g.datos.series?.length
-              ? <GraficaTemperatura datos={g.datos} alto={240} />
-              : (
-                <div className="h-[268px]">
-                  <EstadoVacio compacto titulo="Todavía no hay lecturas de temperatura en las últimas 6 horas.">
-                    Aparecerán en cuanto los nodos 1 a 4 manden telemetría.
-                  </EstadoVacio>
-                </div>
-              )
-          ) : g.error ? (
-            <AvisoError compacto error={g.error} onReintentar={g.recargar} />
-          ) : <EsqueletoGrafica alto={268} />}
-        </section>
+        <div className="col-span-12 min-w-0 xl:col-span-6">
+          <CarruselGraficas prefijo="thermaguard.carrusel_resumen" alto={240} refresco={refresco} recarga={recargaGraficas} />
+        </div>
 
-        <section className="col-span-12 xl:col-span-5" aria-labelledby="titulo-nodos">
+        <section className="col-span-12 min-w-0 xl:col-span-6" aria-labelledby="titulo-nodos">
           <div className="mb-2 flex items-baseline justify-between gap-2 px-1">
             <h2 id="titulo-nodos" className="titulo-seccion">Estado por nodo</h2>
             <span className="text-xs text-texto-2">Elige un nodo para ver su detalle</span>
@@ -114,7 +99,10 @@ export default function Resumen() {
               <EstadoVacio titulo="Ningún nodo ha mandado datos todavía.">
                 El envío activo es {r.envio}. Aparecerán aquí en cuanto llegue el primer mensaje.
               </EstadoVacio>
-            ) : <TablaNodos nodos={p.datos.nodos} temps={new Map((r.ultima_temp ?? []).map((t) => [t.nodo_id, t]))} />
+            ) : (
+              <TablaNodos nodos={p.datos.nodos} lecturas={p.datos.lecturas}
+                activacion={act.datos ? ultimaActivacion(act.datos.estados) : undefined} />
+            )
           ) : !p.error ? <EsqueletoTabla filas={5} columnas={4} /> : null}
         </section>
       </div>
@@ -124,9 +112,9 @@ export default function Resumen() {
 
 function Kpis({ datos, alarmas48h }) {
   const r = datos.resumen;
-  const temp = temperaturaAhora(r.ultima_temp);
-  const faltan = nodosSinReportar(datos.nodos);
-  const sinCom = datos.nodos.filter((n) => n.sin_comunicacion?.activa).map((n) => n.nodo_id);
+  const caja = temperaturaCaja(r.ultima_temp, datos.nodos);
+  const reporte = nodosReportando(datos.nodos);
+  const sinCom = datos.nodos.some((n) => n.sin_comunicacion?.activa);
   const fuera = r.temp_fuera_rango_24h ?? { total: 0, por_nodo: [] };
   const al = r.alarmas_24h ?? { total: 0, por_tipo: {} };
   const tipos = Object.entries(al.por_tipo ?? {}).sort((x, y) => y[1] - x[1]);
@@ -153,25 +141,25 @@ function Kpis({ datos, alarmas48h }) {
       <div className={celda}>
         <TarjetaDato
           titulo="Temperatura ahora"
-          valor={temp.total ? `${temp.dentro} de ${temp.total}` : "—"}
-          unidad={temp.total ? "nodos en 2–8 °C" : null}
-          estado={!temp.total ? { nivel: "aviso", texto: "Sin lecturas de temperatura" }
-            : temp.fuera.length
-              ? { nivel: "alerta", texto: `${lista(temp.fuera.map((t) => t.nodo_id))} fuera de rango` }
-              : { nivel: "bien", texto: "Todos dentro del rango" }}
-          comparacion={temp.total
-            ? `mín ${temp.min.valor.toFixed(1)} °C (Nodo ${temp.min.nodo_id}) · máx ${temp.max.valor.toFixed(1)} °C (Nodo ${temp.max.nodo_id})`
+          valor={caja ? caja.valor.toFixed(1) : "—"}
+          unidad={caja ? "°C" : null}
+          estado={!caja ? { nivel: "aviso", texto: "Sin lecturas de temperatura" }
+            : caja.fuera
+              ? { nivel: "alerta", texto: "Fuera de rango (2–8 °C)" }
+              : { nivel: "bien", texto: "En rango (2–8 °C)" }}
+          comparacion={caja
+            ? `${etiquetaNodo(caja.nodo_id)}${caja.despierto ? "" : " (fuera de línea)"} · ${formatearHora(caja.ts_nodo)}`
             : null}
         />
       </div>
       <div className={celda}>
         <TarjetaDato
           titulo="Nodos reportando"
-          valor={`${r.nodos_en_linea} de ${r.nodos_total}`}
-          estado={faltan.length
-            ? { nivel: sinCom.length ? "alerta" : "aviso", texto: `Sin reportar: ${lista(faltan)}` }
+          valor={`${reporte.reportando} de ${reporte.meta}`}
+          estado={reporte.faltan.length
+            ? { nivel: sinCom ? "alerta" : "aviso", texto: `Sin reportar: ${reporte.faltan.join(", ")}` }
             : { nivel: "bien", texto: "Todos reportando" }}
-          comparacion={`Meta ${r.nodos_total} de ${r.nodos_total} · mensaje en los últimos ${datos.enLineaSeg ?? 120} s`}
+          comparacion={`Meta ${reporte.meta} de ${reporte.meta} · sin contar el nodo dormido`}
         />
       </div>
       <div className={celda}>
@@ -180,7 +168,7 @@ function Kpis({ datos, alarmas48h }) {
           valor={fuera.total}
           estado={fuera.total > 0 ? { nivel: "alerta", texto: "Sobre la meta de 0" } : { nivel: "bien", texto: "En la meta de 0" }}
           comparacion={fuera.por_nodo?.length
-            ? [...fuera.por_nodo].sort((x, y) => y.n - x.n).map((x) => `Nodo ${x.nodo_id}: ${x.n}`).join(" · ")
+            ? [...fuera.por_nodo].sort((x, y) => y.n - x.n).map((x) => `${etiquetaNodo(x.nodo_id)}: ${x.n}`).join(" · ")
             : "Ningún nodo salió del rango"}
         />
       </div>

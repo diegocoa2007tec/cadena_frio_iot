@@ -1,44 +1,54 @@
 // Nodo sensor ThermaGuard-IoT — Acelerómetro GY-61 (ADXL335) + MUX SN74HC4852N + Batería 18650
 //
-// La biblioteca ThermaGuard se encarga de Wi-Fi, reloj, MQTT, ESP-NOW,
-// contadores, formato de mensajes y alarmas, tal como pide el contrato.
+// La biblioteca ThermaGuard gestiona Wi-Fi, reloj, MQTT, ESP-NOW,
+// contadores, formato de mensajes y alarmas según el contrato.
 //
 // Contrato (sección 5):
 //   Nodo 4: temp, accel (g), inclinacion (grados), bat
-//   (Asegúrate de configurar NODO_ID = 4 en config.h)
-//
-// Hardware:
-//   - NodeMCU ESP8266 + GY-61 (ADXL335) + SN74HC4852N + LED en D2
-//   - MUX Canal 0 (S1=0, S0=0): Eje X
-//   - MUX Canal 1 (S1=0, S0=1): Eje Y
-//   - MUX Canal 2 (S1=1, S0=0): Eje Z
-//   - MUX Canal 3 (S1=1, S0=1): Divisor de batería (220 Ω / 220 Ω en Pin 4 / Y3)
+//   (Configurar NODO_ID = 4 y credenciales Wi-Fi 2.4 GHz en config.h)
 //
 // Comandos por Monitor Serie (115200 baudios):
 //   'c' -> recalibrar GY-61 (mantener plano y quieto)
 //   'b' -> imprimir diagnóstico detallado de batería
+//   'w' -> imprimir estado de red (Wi-Fi, IP, MAC, RSSI y canal)
 
 #include <Arduino.h>
+#include <ESP8266WiFi.h>
 #include <math.h>
 #include <ThermaGuard.h>
 #include "config.h"
 
+#ifndef SIMULAR
+  #define SIMULAR 0
+#endif
+
+#if !defined(NODO_ID) || !defined(WIFI_SSID) || !defined(WIFI_PASS) || \
+    !defined(INTERVALO_MS) || !defined(MAC_ACTUADORES) || !defined(MAC_RESPALDO)
+  #error "Faltan definiciones en config.h (NODO_ID, WIFI_SSID, WIFI_PASS, INTERVALO_MS, MAC_ACTUADORES, MAC_RESPALDO)"
+#endif
+
 TGNodoSensor nodo;
 
 // ---------------- PINES Y CONSTANTES DE HARDWARE ----------------
+// Nota: D3 (GPIO0) y D4 (GPIO2) son pines de arranque del ESP8266.
+// Si la placa falla al encender conectada al MUX, mueve S0 a D5 y S1 a D6.
 const int S0 = D3;
 const int S1 = D4;
 const int LED_ALERTA = D2;
 
-const int ADC_MAX = 1024;
+const float ADC_MAX = 1023.0f;
 const float VREF_MV = 3200.0f;
 const float SENSITIVITY_MV_G = 330.0f;
 const float MV_MIN_VALIDO = 250.0f;
 const float MV_MAX_VALIDO = 3050.0f;
 
+// Umbrales para encender LED_ALERTA localmente
+const float ALERTA_INCLINACION_DEG = 30.0f;  // Alerta si supera 30° de inclinación
+const float ALERTA_ACCEL_DELTA_G   = 0.50f;  // Alerta si |accel - 1.0g| > 0.50g
+
 // ---------------- BATERÍA 18650 (CANAL 3 DEL MUX) ----------------
-const float BAT_R1_OHM = 220.0f;         // Resistencia desde VIN (batería) al nodo compartido
-const float BAT_R2_OHM = 220.0f;         // Resistencia desde nodo compartido a GND
+const float BAT_R1_OHM = 220.0f;
+const float BAT_R2_OHM = 220.0f;
 const float BAT_FACTOR_DIVISOR = (BAT_R1_OHM + BAT_R2_OHM) / BAT_R2_OHM;  // 2.0
 const float BAT_FACTOR_CAL = 1.00f;      // Ajuste fino contra multímetro (ej. 1.02)
 
@@ -46,10 +56,10 @@ const float BAT_MIN_V = 3.00f;           // 0%
 const float BAT_MAX_V = 4.20f;           // 100%
 const float BAT_UMBRAL_BAJA_V = 3.40f;   // Aviso de batería baja
 const float BAT_UMBRAL_CRITICA_V = 3.20f;// Aviso de batería crítica
-const float BAT_SIN_VOLTAJE_V = 0.50f;   // Por debajo: switch OFF o divisor desconectado
+const float BAT_SIN_VOLTAJE_V = 0.50f;   // Debajo: switch OFF o divisor desconectado
 const unsigned long PERIODO_AVISO_BAT_MS = 15000UL;
 
-// ---------------- ESTADO LOCAL DE SENSORES ----------------
+// ---------------- ESTADO LOCAL ----------------
 enum EstadoBateria {
   BAT_DESC,
   BAT_SIN_VOLT,
@@ -62,17 +72,64 @@ float offX = 1650.0f;
 float offY = 1650.0f;
 float offZ = 1650.0f;
 
+bool nodoIniciado = false;
 EstadoBateria estadoBateriaAnterior = BAT_DESC;
 unsigned long ultimoAvisoBatMs = 0;
+wl_status_t ultimoEstadoWifi = WL_IDLE_STATUS;
+
+// ---------------- UTILIDADES DE RED (SOLO LECTURA) ----------------
+const char *textoEstadoWifi(wl_status_t st) {
+  switch (st) {
+    case WL_CONNECTED:       return "CONECTADO";
+    case WL_NO_SSID_AVAIL:   return "SSID_NO_ENCONTRADO";
+    case WL_CONNECT_FAILED:  return "FALLO_CONEXION";
+    case WL_CONNECTION_LOST: return "CONEXION_PERDIDA";
+    case WL_DISCONNECTED:    return "DESCONECTADO";
+    case WL_IDLE_STATUS:     return "INACTIVO";
+    default:                 return "OTRO_ESTADO";
+  }
+}
+
+void imprimirEstadoRed() {
+  wl_status_t st = WiFi.status();
+  Serial.println(F("---------- DIAGNOSTICO DE RED ----------"));
+  Serial.printf("Nodo ID       : %d\n", NODO_ID);
+  Serial.printf("MAC local     : %s\n", WiFi.macAddress().c_str());
+  Serial.printf("Estado Wi-Fi  : %s (%d)\n", textoEstadoWifi(st), static_cast<int>(st));
+  Serial.printf("SSID objetivo : %s\n", WIFI_SSID);
+  if (st == WL_CONNECTED) {
+    Serial.printf("IP local      : %s\n", WiFi.localIP().toString().c_str());
+    Serial.printf("RSSI / Canal  : %d dBm | Canal %d\n", WiFi.RSSI(), WiFi.channel());
+  } else {
+    Serial.println(F("IP local      : Sin asignar (verifica red 2.4 GHz y config.h)"));
+  }
+  Serial.println(F("----------------------------------------"));
+}
+
+void monitorearRed() {
+  wl_status_t actual = WiFi.status();
+  if (actual == ultimoEstadoWifi) return;
+
+  ultimoEstadoWifi = actual;
+  Serial.printf("[RED] Cambio de estado Wi-Fi -> %s", textoEstadoWifi(actual));
+  if (actual == WL_CONNECTED) {
+    Serial.printf(" | IP: %s | Canal: %d | RSSI: %d dBm",
+                  WiFi.localIP().toString().c_str(), WiFi.channel(), WiFi.RSSI());
+  }
+  Serial.println();
+}
 
 // ---------------- LECTURA DEL MUX Y ACELERÓMETRO ----------------
-float leerCanalmV(bool s1, bool s0) {
-  digitalWrite(S1, s1 ? HIGH : LOW);
-  digitalWrite(S0, s0 ? HIGH : LOW);
+float leerCanalmV(uint8_t s1, uint8_t s0) {
+  digitalWrite(S1, s1);
+  digitalWrite(S0, s0);
+  delay(3);
+  yield();
+  analogRead(A0);  // Descarta primera lectura tras conmutar el MUX
   delay(2);
-  analogRead(A0);  // Descarta primera lectura tras conmutar el mux
+  yield();
   int adc = analogRead(A0);
-  return (static_cast<float>(adc) * VREF_MV) / static_cast<float>(ADC_MAX);
+  return (static_cast<float>(adc) * VREF_MV) / ADC_MAX;
 }
 
 bool lecturaEnRango(float x, float y, float z) {
@@ -91,7 +148,11 @@ float calcularInclinacionDeg(float gz, float accelG) {
   return acosf(cosTheta) * (180.0f / PI);
 }
 
-void calibrarGY61() {
+bool calibrarGY61() {
+#if SIMULAR
+  Serial.println(F("[CAL] Modo SIMULAR activo; calibracion omitida."));
+  return true;
+#else
   Serial.println(F("[CAL] Calibrando GY-61 (mantener sensor plano y quieto)..."));
   digitalWrite(LED_ALERTA, LOW);
 
@@ -101,43 +162,58 @@ void calibrarGY61() {
     sx += leerCanalmV(LOW, LOW);
     sy += leerCanalmV(LOW, HIGH);
     sz += leerCanalmV(HIGH, LOW);
-    delay(15);
+    delay(10);
     yield();
   }
 
-  offX = sx / N;
-  offY = sy / N;
-  offZ = (sz / N) - SENSITIVITY_MV_G;
+  float promX = sx / static_cast<float>(N);
+  float promY = sy / static_cast<float>(N);
+  float promZ = sz / static_cast<float>(N);
 
-  Serial.printf("[CAL] Offsets -> X: %.1f mV | Y: %.1f mV | Z: %.1f mV\n",
+  if (!lecturaEnRango(promX, promY, promZ)) {
+    Serial.printf("[CAL] ERROR: GY-61 fuera de rango (X:%.0fmV Y:%.0fmV Z:%.0fmV). Se conservan offsets previos.\n",
+                  promX, promY, promZ);
+    digitalWrite(LED_ALERTA, HIGH);
+    return false;
+  }
+
+  offX = promX;
+  offY = promY;
+  offZ = promZ - SENSITIVITY_MV_G;
+
+  Serial.printf("[CAL] Offsets OK -> X: %.1f mV | Y: %.1f mV | Z: %.1f mV\n",
                 offX, offY, offZ);
+  return true;
+#endif
 }
 
 // ---------------- LECTURA Y DIAGNÓSTICO DE BATERÍA ----------------
 float leerBateriaRawmV() {
   digitalWrite(S1, HIGH);
   digitalWrite(S0, HIGH);
-  delay(2);
-  analogRead(A0);  // Descarta primera lectura tras conmutar el mux
+  delay(3);
+  yield();
+  analogRead(A0);  // Descarta primera lectura tras conmutar el MUX
 
   long suma = 0;
-  const int MUESTRAS = 8;
+  const int MUESTRAS = 4;  // Reducido y espaciado para no afectar el radio Wi-Fi del ESP8266
   for (int i = 0; i < MUESTRAS; i++) {
+    delay(3);
+    yield();
     suma += analogRead(A0);
-    delay(1);
   }
   float adcProm = static_cast<float>(suma) / static_cast<float>(MUESTRAS);
-  return (adcProm * VREF_MV) / static_cast<float>(ADC_MAX);
+  return (adcProm * VREF_MV) / ADC_MAX;
 }
 
 int calcularPorcentajeBateria(float voltios) {
-  if (voltios < BAT_SIN_VOLTAJE_V) return 0;
+  if (isnan(voltios) || voltios < BAT_SIN_VOLTAJE_V) return 0;
   float pct = ((voltios - BAT_MIN_V) / (BAT_MAX_V - BAT_MIN_V)) * 100.0f;
   return static_cast<int>(roundf(constrain(pct, 0.0f, 100.0f)));
 }
 
 EstadoBateria clasificarBateria(float voltios) {
-  if (voltios < BAT_SIN_VOLTAJE_V) return BAT_SIN_VOLT;
+  if (isnan(voltios) || voltios < BAT_SIN_VOLTAJE_V) return BAT_SIN_VOLT;
   if (voltios <= BAT_UMBRAL_CRITICA_V) return BAT_CRITICA;
   if (voltios <= BAT_UMBRAL_BAJA_V) return BAT_BAJA;
   return BAT_OK;
@@ -197,11 +273,21 @@ void verificarMensajesBateria(float batV, unsigned long ahoraMs) {
   }
 }
 
+void actualizarLedAlerta(bool sensorValido, EstadoBateria estBat, float accelG, float inclinacionDeg) {
+  bool alertaBat = (estBat == BAT_BAJA || estBat == BAT_CRITICA);
+  bool alertaMov = sensorValido && (inclinacionDeg > ALERTA_INCLINACION_DEG ||
+                                    fabsf(accelG - 1.0f) > ALERTA_ACCEL_DELTA_G);
+  bool hayAlerta = !nodoIniciado || !sensorValido || alertaBat || alertaMov;
+  digitalWrite(LED_ALERTA, hayAlerta ? HIGH : LOW);
+}
+
 // ---------------- FUNCIONES DE LA PLANTILLA THERMAGUARD ----------------
 void iniciarSensores() {
   pinMode(S0, OUTPUT);
   pinMode(S1, OUTPUT);
   pinMode(LED_ALERTA, OUTPUT);
+  digitalWrite(S0, LOW);
+  digitalWrite(S1, LOW);
   digitalWrite(LED_ALERTA, LOW);
 
 #if !SIMULAR
@@ -216,7 +302,6 @@ float leerBateria() {
 
   verificarMensajesBateria(batV, millis());
 
-  // Según la plantilla, regresar NAN si no hay batería conectada
   if (batV < BAT_SIN_VOLTAJE_V) {
     return NAN;
   }
@@ -224,23 +309,35 @@ float leerBateria() {
 }
 
 void leerSensores(TGLectura& l) {
+  // Inicializar siempre en NAN para evitar envío de datos basura
+  l.temp = NAN;
+  l.accel = NAN;
+  l.inclinacion = NAN;
+  l.bat = NAN;
+
 #if SIMULAR
   l.temp = 4.0f + random(-30, 30) / 10.0f;
   if (NODO_ID == 3) l.luz = random(0, 20) == 0 ? 1 : 0;
-  if (NODO_ID == 4) { l.accel = 1.0f + random(0, 10) / 100.0f; l.inclinacion = random(0, 10); }
+  if (NODO_ID == 4) {
+    l.accel = 1.0f + random(0, 10) / 100.0f;
+    l.inclinacion = static_cast<float>(random(0, 10));
+  }
   l.bat = 3.9f;
+  actualizarLedAlerta(true, BAT_OK, l.accel, l.inclinacion);
 #else
   float mvX = leerCanalmV(LOW, LOW);
   float mvY = leerCanalmV(LOW, HIGH);
   float mvZ = leerCanalmV(HIGH, LOW);
   float batV = leerBateria();
+  EstadoBateria estBat = clasificarBateria(batV);
 
-  // TODO: si agregas un sensor de temperatura a este nodo, asigna l.temp aquí.
+  // Si agregas un sensor de temperatura a este nodo, asigna l.temp aquí.
   l.bat = batV;
 
   if (!lecturaEnRango(mvX, mvY, mvZ)) {
     Serial.printf("[WARN] GY-61 fuera de rango -> X:%.0fmV Y:%.0fmV Z:%.0fmV\n",
                   mvX, mvY, mvZ);
+    actualizarLedAlerta(false, estBat, NAN, NAN);
     return;
   }
 
@@ -253,8 +350,15 @@ void leerSensores(TGLectura& l) {
   l.accel = accelG;
   l.inclinacion = inclinacionDeg;
 
-  Serial.printf("[SENS] X:%+.2fg Y:%+.2fg Z:%+.2fg | |a|:%.2fg | incl:%5.1f deg | BAT:%.2fV\n",
-                gX, gY, gZ, accelG, inclinacionDeg, isnan(batV) ? 0.0f : batV);
+  actualizarLedAlerta(true, estBat, accelG, inclinacionDeg);
+
+  if (isnan(batV)) {
+    Serial.printf("[SENS] X:%+.2fg Y:%+.2fg Z:%+.2fg | |a|:%.2fg | incl:%5.1f deg | BAT:N/A\n",
+                  gX, gY, gZ, accelG, inclinacionDeg);
+  } else {
+    Serial.printf("[SENS] X:%+.2fg Y:%+.2fg Z:%+.2fg | |a|:%.2fg | incl:%5.1f deg | BAT:%.2fV\n",
+                  gX, gY, gZ, accelG, inclinacionDeg, batV);
+  }
 #endif
 }
 
@@ -273,8 +377,12 @@ void procesarComandosSerial() {
       case 'B':
         imprimirDetalleBateria();
         break;
+      case 'w':
+      case 'W':
+        imprimirEstadoRed();
+        break;
       default:
-        Serial.println(F("[CMD] Comandos disponibles: 'c'=calibrar GY-61 | 'b'=diagnostico bateria"));
+        Serial.println(F("[CMD] Comandos: 'c'=calibrar GY-61 | 'b'=bateria | 'w'=estado red"));
         break;
     }
   }
@@ -285,11 +393,18 @@ void setup() {
   Serial.begin(115200);
   delay(200);
   Serial.println(F("\n[INIT] Nodo Sensor ThermaGuard-IoT (GY-61 + Bateria)"));
-  Serial.println(F("[CMD] Monitor Serie: 'c'=calibrar | 'b'=bateria"));
+  Serial.println(F("[CMD] Monitor Serie: 'c'=calibrar | 'b'=bateria | 'w'=red"));
+
+  if (NODO_ID != 4) {
+    Serial.printf("[WARN] NODO_ID=%d en config.h (el contrato asigna NODO_ID=4 a este nodo).\n", NODO_ID);
+  }
+  if (strlen(WIFI_SSID) == 0 || strcmp(WIFI_SSID, "TU_RED_WIFI_2_4GHZ") == 0) {
+    Serial.println(F("[WARN] Actualiza WIFI_SSID y WIFI_PASS en config.h antes de conectar."));
+  }
 
   iniciarSensores();
 
-  TGConfig cfg;
+  TGConfig cfg{};
   cfg.nodoId      = NODO_ID;
   cfg.wifiSsid    = WIFI_SSID;
   cfg.wifiPass    = WIFI_PASS;
@@ -299,12 +414,21 @@ void setup() {
   uint8_t macResp[6] = MAC_RESPALDO;
   memcpy(cfg.macRespaldo, macResp, 6);
 
-  if (!nodo.begin(cfg, leerSensores)) {
-    Serial.println(F("Revisar config.h"));
+  nodoIniciado = nodo.begin(cfg, leerSensores);
+  if (!nodoIniciado) {
+    Serial.println(F("[ERROR] nodo.begin() fallo. Revisa config.h (Wi-Fi 2.4 GHz, MACs y NODO_ID)."));
+    digitalWrite(LED_ALERTA, HIGH);
+  } else {
+    Serial.println(F("[INIT] ThermaGuard iniciado correctamente."));
   }
+
+  imprimirEstadoRed();
 }
 
 void loop() {
-  nodo.loop();   // Sin delay() largos: la red y los latidos dependen de esto
+  if (nodoIniciado) {
+    nodo.loop();  // Sin delay() largos: Wi-Fi, MQTT y ESP-NOW dependen de esto
+  }
+  monitorearRed();
   procesarComandosSerial();
 }

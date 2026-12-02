@@ -2,7 +2,7 @@
 //
 // Canal 0 del MUX (S1=0, S0=0 -> Pin 1 / 2Y0): Fotorresistencia (LDR)
 // Canal 1 del MUX (S1=0, S0=1 -> Pin 5 / 2Y1): Divisor de voltaje de la batería
-// Requiere ThermaGuard 3.4 y tu config.h actual.
+// Requiere ThermaGuard 3.4.1 (o 3.4.2) y tu config.h actual.
 
 #include <ThermaGuard.h>
 #include "config.h"
@@ -23,6 +23,12 @@ const int MUESTRAS = 8;
 const float LUZ_ENCENDER = 9.1f;           // >= 9.1 % de luz para considerar la caja abierta
 const float LUZ_APAGAR   = 9.0f;           // < 9.0 % de luz para considerarla cerrada otra vez
 const unsigned long PERIODO_LUZ_MS = 50;   // lectura de luz cada 50 ms
+// Antirrebote: entre 9.0 y 9.1 % hay apenas ~1 cuenta del ADC, así que el ruido
+// de la LDR cerca del umbral cambiaba de estado varias veces por segundo (ráfagas
+// de alarmas de apertura en el tablero). El cambio solo cuenta si la luz se queda
+// del otro lado del umbral este tiempo seguido.
+const unsigned long TIEMPO_CONFIRMAR_ABIERTA_MS = 200;
+const unsigned long TIEMPO_CONFIRMAR_CERRADA_MS = 1000;
 
 const float FACTOR_DIVISOR   = 2.0f;       // Dos resistencias iguales (10 kΩ / 10 kΩ)
 const float VOLTAJE_MIN_BAT  = 2.20f;      // Debajo de 2.2 V = switch OFF o solo USB (reporta NAN)
@@ -30,6 +36,7 @@ const float VOLTAJE_MIN_BAT  = 2.20f;      // Debajo de 2.2 V = switch OFF o sol
 bool nodoIniciado = false;
 bool ledEncendido = false;                 // true = hay luz = caja abierta
 unsigned long ultimaLecturaLuz = 0;
+unsigned long inicioCambioLuz = 0;         // 0 = no hay cambio pendiente
 unsigned long ultimoPrint = 0;
 float ultimaLuz = 0;
 float ultimoVoltajeBat = NAN;
@@ -76,10 +83,18 @@ void actualizarLed() {
   ultimaLuz = luz;
   bool antes = ledEncendido;
 
-  if (!ledEncendido && luz >= LUZ_ENCENDER) {
-    ledEncendido = true;
-  } else if (ledEncendido && luz < LUZ_APAGAR) {
-    ledEncendido = false;
+  // Histéresis: estado que pide la lectura actual
+  bool pide = ledEncendido ? (luz >= LUZ_APAGAR) : (luz >= LUZ_ENCENDER);
+  if (pide == ledEncendido) {
+    inicioCambioLuz = 0;                   // volvió a su lado: se cancela el cambio
+  } else {
+    unsigned long ahora = millis();
+    if (inicioCambioLuz == 0) inicioCambioLuz = (ahora == 0) ? 1 : ahora;
+    unsigned long espera = pide ? TIEMPO_CONFIRMAR_ABIERTA_MS : TIEMPO_CONFIRMAR_CERRADA_MS;
+    if (ahora - inicioCambioLuz >= espera) {
+      ledEncendido = pide;
+      inicioCambioLuz = 0;
+    }
   }
 
   digitalWrite(LED, ledEncendido ? HIGH : LOW);

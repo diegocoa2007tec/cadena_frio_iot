@@ -13,14 +13,18 @@
 // =====================================================================
 
 // ------------------------------------------------------------ temperatura (°C)
-// Rango seguro de las vacunas: 2 a 8 °C. Dentro del rango hay un margen de
-// 0.5 °C junto a cada límite que se marca como "Cerca del límite".
+// Rango seguro: 20 a 25 °C (igual que TG_TEMP_ALARMA_MIN/MAX de la librería
+// ThermaGuard). Dentro del rango hay un margen de 0.5 °C junto a cada límite
+// que se marca como "Cerca del límite".
 export const TEMPERATURA = {
-  MIN: 2.0,          // por debajo: fuera de rango
-  MAX: 8.0,          // por encima: fuera de rango
-  NORMAL_MIN: 2.5,   // de 2.0 a < 2.5: cerca del límite
-  NORMAL_MAX: 7.5,   // de > 7.5 a 8.0: cerca del límite
+  MIN: 20.0,          // por debajo: fuera de rango
+  MAX: 25.0,          // por encima: fuera de rango
+  NORMAL_MIN: 20.5,   // de 20.0 a < 20.5: cerca del límite
+  NORMAL_MAX: 24.5,   // de > 24.5 a 25.0: cerca del límite
 };
+
+/** El rango para los textos: "20–25 °C". */
+export const RANGO_TEMP = `${TEMPERATURA.MIN}–${TEMPERATURA.MAX} °C`;
 
 // ------------------------------------------------------------ batería
 // Celda 18650 de ion de litio: 4.2 V llena; el nodo se apaga en 3.3 V.
@@ -84,7 +88,7 @@ export function estadoTemperatura(valor) {
       nivel: "alerta", clave: "fuera", texto: "Fuera de rango",
       significado: t > TEMPERATURA.MAX
         ? `Más de ${TEMPERATURA.MAX} °C: revisar la caja y las vacunas`
-        : `Menos de ${TEMPERATURA.MIN} °C: riesgo de congelación, revisar la caja`,
+        : `Menos de ${TEMPERATURA.MIN} °C: revisar la caja`,
     };
   }
   if (t < TEMPERATURA.NORMAL_MIN || t > TEMPERATURA.NORMAL_MAX) {

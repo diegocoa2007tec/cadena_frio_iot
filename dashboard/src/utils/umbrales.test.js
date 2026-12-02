@@ -7,25 +7,25 @@ import {
 const clave = (r) => [r.nivel, r.texto];
 
 describe("estadoTemperatura", () => {
-  it("Normal de 2.5 a 7.5 °C (límites incluidos)", () => {
-    expect(clave(estadoTemperatura(5))).toEqual(["bien", "Normal"]);
-    expect(clave(estadoTemperatura(2.5))).toEqual(["bien", "Normal"]);
-    expect(clave(estadoTemperatura(7.5))).toEqual(["bien", "Normal"]);
-    expect(estadoTemperatura(5).significado).toBe("Dentro del rango seguro");
+  it("Normal de 20.5 a 24.5 °C (límites incluidos)", () => {
+    expect(clave(estadoTemperatura(22.5))).toEqual(["bien", "Normal"]);
+    expect(clave(estadoTemperatura(20.5))).toEqual(["bien", "Normal"]);
+    expect(clave(estadoTemperatura(24.5))).toEqual(["bien", "Normal"]);
+    expect(estadoTemperatura(22.5).significado).toBe("Dentro del rango seguro");
   });
 
-  it("Cerca del límite entre 2 y 2.5 y entre 7.5 y 8 °C", () => {
-    expect(clave(estadoTemperatura(2))).toEqual(["aviso", "Cerca del límite"]);
-    expect(clave(estadoTemperatura(2.49))).toEqual(["aviso", "Cerca del límite"]);
-    expect(clave(estadoTemperatura(7.51))).toEqual(["aviso", "Cerca del límite"]);
-    expect(clave(estadoTemperatura(8))).toEqual(["aviso", "Cerca del límite"]);
+  it("Cerca del límite entre 20 y 20.5 y entre 24.5 y 25 °C", () => {
+    expect(clave(estadoTemperatura(20))).toEqual(["aviso", "Cerca del límite"]);
+    expect(clave(estadoTemperatura(20.49))).toEqual(["aviso", "Cerca del límite"]);
+    expect(clave(estadoTemperatura(24.51))).toEqual(["aviso", "Cerca del límite"]);
+    expect(clave(estadoTemperatura(25))).toEqual(["aviso", "Cerca del límite"]);
   });
 
-  it("Fuera de rango con menos de 2 o más de 8 °C", () => {
-    expect(clave(estadoTemperatura(1.99))).toEqual(["alerta", "Fuera de rango"]);
-    expect(clave(estadoTemperatura(8.01))).toEqual(["alerta", "Fuera de rango"]);
-    expect(estadoTemperatura(9).significado).toMatch(/Más de 8/);
-    expect(estadoTemperatura(-1).significado).toMatch(/congelación/);
+  it("Fuera de rango con menos de 20 o más de 25 °C", () => {
+    expect(clave(estadoTemperatura(19.99))).toEqual(["alerta", "Fuera de rango"]);
+    expect(clave(estadoTemperatura(25.01))).toEqual(["alerta", "Fuera de rango"]);
+    expect(estadoTemperatura(26).significado).toMatch(/Más de 25/);
+    expect(estadoTemperatura(5).significado).toMatch(/Menos de 20/);
   });
 
   it("sin dato", () => {

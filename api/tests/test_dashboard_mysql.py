@@ -379,8 +379,8 @@ def test_resumen(entorno, datos):
     r = entorno["cliente"].get("/api/resumen").json()
     assert r["nodos_total"] == 5 and r["nodos_en_linea"] == 4
     fuera = r["temp_fuera_rango_24h"]
-    assert fuera["minimo"] == 2.0 and fuera["maximo"] == 8.0 and fuera["total"] == 3
-    assert [(x["nodo_id"], x["n"]) for x in fuera["por_nodo"]] == [(1, 1), (2, 1), (3, 1)]
+    assert fuera["minimo"] == 20.0 and fuera["maximo"] == 25.0 and fuera["total"] == 9
+    assert [(x["nodo_id"], x["n"]) for x in fuera["por_nodo"]] == [(1, 4), (2, 2), (3, 2), (4, 1)]
     assert r["alarmas_24h"] == {"total": 6, "por_tipo": {
         "apertura": 1, "impacto": 1, "sin_comunicacion": 2, "temp_alta": 1, "temperatura": 1}}
     assert [(x["nodo_id"], x["valor"]) for x in r["ultima_temp"]] == [(1, 5.0), (2, 3.0), (3, 10.0), (4, 4.2)]

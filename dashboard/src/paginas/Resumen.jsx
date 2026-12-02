@@ -11,6 +11,7 @@ import { usePeticion } from "../hooks/usePeticion.js";
 import { usePreferencia } from "../hooks/usePreferencia.js";
 import { ultimaActivacion } from "../utils/lecturas.js";
 import { etiquetaNodo, textoTipoAlarma } from "../utils/nodos.js";
+import { RANGO_TEMP } from "../utils/umbrales.js";
 import { compararAlarmas, nodosReportando, temperaturaCaja, veredicto } from "../utils/resumen.js";
 import { formatearFechaHora, formatearHora } from "../utils/tiempo.js";
 
@@ -145,8 +146,8 @@ function Kpis({ datos, alarmas48h }) {
           unidad={caja ? "°C" : null}
           estado={!caja ? { nivel: "aviso", texto: "Sin lecturas de temperatura" }
             : caja.fuera
-              ? { nivel: "alerta", texto: "Fuera de rango (2–8 °C)" }
-              : { nivel: "bien", texto: "En rango (2–8 °C)" }}
+              ? { nivel: "alerta", texto: `Fuera de rango (${RANGO_TEMP})` }
+              : { nivel: "bien", texto: `En rango (${RANGO_TEMP})` }}
           comparacion={caja
             ? `${etiquetaNodo(caja.nodo_id)}${caja.despierto ? "" : " (fuera de línea)"} · ${formatearHora(caja.ts_nodo)}`
             : null}
@@ -164,7 +165,7 @@ function Kpis({ datos, alarmas48h }) {
       </div>
       <div className={celda}>
         <TarjetaDato
-          titulo="Lecturas fuera de 2–8 °C · 24 h"
+          titulo={`Lecturas fuera de ${RANGO_TEMP} · 24 h`}
           valor={fuera.total}
           estado={fuera.total > 0 ? { nivel: "alerta", texto: "Sobre la meta de 0" } : { nivel: "bien", texto: "En la meta de 0" }}
           comparacion={fuera.por_nodo?.length

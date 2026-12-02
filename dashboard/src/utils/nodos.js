@@ -61,7 +61,7 @@ export function enModoDormir(nodo, nodos = []) {
   return Boolean(companero?.en_linea && !avisoDormir(companero));
 }
 
-/** true si la temperatura está fuera de 2 a 8 °C (2 y 8 cuentan como dentro). */
+/** true si la temperatura está fuera de TEMP_MIN a TEMP_MAX (los límites cuentan como dentro). */
 export function fueraDeRango(temp) {
   if (temp === null || temp === undefined || Number.isNaN(Number(temp))) return false;
   const t = Number(temp);

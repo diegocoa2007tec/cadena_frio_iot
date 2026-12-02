@@ -275,7 +275,7 @@ class Resumen(BaseModel):
     model_config = ConfigDict(json_schema_extra={"example": {
         "envio": "ENV-PRUEBAS", "hora_utc": "2026-11-28T20:10:00.000Z",
         "desde_24h": "2026-11-27T20:10:00.000Z", "nodos_total": 5, "nodos_en_linea": 4,
-        "temp_fuera_rango_24h": {"minimo": 2.0, "maximo": 8.0, "total": 3, "por_nodo": [
+        "temp_fuera_rango_24h": {"minimo": 20.0, "maximo": 25.0, "total": 3, "por_nodo": [
             {"nodo_id": 2, "nombre": "Termómetro B", "n": 3}]},
         "alarmas_24h": {"total": 4, "por_tipo": {"apertura": 1, "sin_comunicacion": 1, "temperatura": 2}},
         "ultima_temp": [{"nodo_id": 1, "nombre": "Termómetro A", "valor": 4.6,

@@ -14,28 +14,28 @@ const cinco = (cambios = {}) => [1, 2, 3, 4, 5].map((id) => cambios[id] ?? nodo(
 
 describe("temperaturaCaja", () => {
   const temps = [
-    { nodo_id: 1, valor: 5.4, ts_nodo: "2026-11-28T20:09:00.000Z" },
-    { nodo_id: 2, valor: 6.0, ts_nodo: "2026-11-28T19:00:00.000Z" },
+    { nodo_id: 1, valor: 22.4, ts_nodo: "2026-11-28T20:09:00.000Z" },
+    { nodo_id: 2, valor: 23.0, ts_nodo: "2026-11-28T19:00:00.000Z" },
     { nodo_id: 3, valor: 12.0, ts_nodo: "2026-11-28T20:09:30.000Z" },
   ];
 
   it("toma el nodo de temperatura despierto, aunque otro nodo tenga una lectura más nueva", () => {
     const nodos = cinco({ 2: nodo(2, { en_linea: false, ultimo_mensaje: null }) });
     expect(temperaturaCaja(temps, nodos)).toEqual({
-      nodo_id: 1, valor: 5.4, ts_nodo: "2026-11-28T20:09:00.000Z", fuera: false, despierto: true,
+      nodo_id: 1, valor: 22.4, ts_nodo: "2026-11-28T20:09:00.000Z", fuera: false, despierto: true,
     });
   });
 
   it("si el nodo 1 está dormido y el 2 despierto, usa el 2", () => {
     const r = temperaturaCaja(temps, cinco({ 1: dormido(1) }));
-    expect(r).toMatchObject({ nodo_id: 2, valor: 6.0, despierto: true });
+    expect(r).toMatchObject({ nodo_id: 2, valor: 23.0, despierto: true });
   });
 
   it("sin ninguno en línea usa la lectura más reciente y lo marca", () => {
     const off = (id) => nodo(id, { en_linea: false });
-    const r = temperaturaCaja([{ nodo_id: 1, valor: 9.1, ts_nodo: "2026-11-28T20:00:00.000Z" }, temps[1]],
+    const r = temperaturaCaja([{ nodo_id: 1, valor: 26.1, ts_nodo: "2026-11-28T20:00:00.000Z" }, temps[1]],
       cinco({ 1: off(1), 2: off(2) }));
-    expect(r).toMatchObject({ nodo_id: 1, valor: 9.1, fuera: true, despierto: false });
+    expect(r).toMatchObject({ nodo_id: 1, valor: 26.1, fuera: true, despierto: false });
   });
 
   it("sin lecturas de los nodos 1 y 2", () => {
@@ -64,21 +64,21 @@ describe("nodosReportando", () => {
 });
 
 describe("veredicto", () => {
-  const temps = [{ nodo_id: 1, valor: 5, ts_nodo: "2026-11-28T20:09:00.000Z" }];
+  const temps = [{ nodo_id: 1, valor: 22, ts_nodo: "2026-11-28T20:09:00.000Z" }];
 
   it("todo en orden, con el nodo 2 en modo dormir", () => {
     const v = veredicto({ ultimaTemp: temps, nodos: cinco({ 2: nodo(2, { en_linea: false, ultimo_mensaje: null }) }) });
     expect(v.nivel).toBe("bien");
-    expect(v.partes).toEqual(["Caja en 2–8 °C", "4 de 4 nodos reportando"]);
+    expect(v.partes).toEqual(["Caja en 20–25 °C", "4 de 4 nodos reportando"]);
   });
 
   it("caja fuera de rango y sin comunicación son alerta", () => {
     const v = veredicto({
-      ultimaTemp: [{ nodo_id: 1, valor: 9.13, ts_nodo: "2026-11-28T20:09:00.000Z" }],
+      ultimaTemp: [{ nodo_id: 1, valor: 26.13, ts_nodo: "2026-11-28T20:09:00.000Z" }],
       nodos: [nodo(1), nodo(4, { en_linea: false, sin_comunicacion: { activa: true, ts: "x", umbral: 35 } })],
     });
     expect(v.nivel).toBe("alerta");
-    expect(v.partes).toEqual(["Caja a 9.1 °C (Nodo 1 · Temperatura 1)", "Nodo 4 · Impacto sin comunicación"]);
+    expect(v.partes).toEqual(["Caja a 26.1 °C (Nodo 1 · Temperatura 1)", "Nodo 4 · Impacto sin comunicación"]);
   });
 
   it("la temperatura de los nodos 3 y 4 no cuenta para la caja", () => {
@@ -101,20 +101,20 @@ describe("veredicto", () => {
 
   it("un nodo de temperatura caído con LWT sigue siendo aviso, aunque el otro esté despierto", () => {
     const lwt = nodo(1, { en_linea: false, ultimo_estado: { estado: "desconexion_anormal", ts_recepcion: "2026-11-28T20:09:50.200Z" } });
-    const v = veredicto({ ultimaTemp: [{ nodo_id: 2, valor: 5, ts_nodo: "2026-11-28T20:09:00.000Z" }], nodos: [lwt, nodo(2)] });
+    const v = veredicto({ ultimaTemp: [{ nodo_id: 2, valor: 22, ts_nodo: "2026-11-28T20:09:00.000Z" }], nodos: [lwt, nodo(2)] });
     expect(v).toMatchObject({ nivel: "aviso", partes: ["Nodo 1 · Temperatura 1 fuera de línea"] });
   });
 });
 
 describe("veredicto con batería crítica", () => {
   it("una batería Crítica sale en Atención, como sin comunicación", () => {
-    const v = veredicto({ ultimaTemp: [{ nodo_id: 1, valor: 5 }], nodos: [nodo(1), nodo(3, { bat: 3.45 })] });
+    const v = veredicto({ ultimaTemp: [{ nodo_id: 1, valor: 22 }], nodos: [nodo(1), nodo(3, { bat: 3.45 })] });
     expect(v.nivel).toBe("alerta");
     expect(v.partes).toEqual(["Nodo 3 · Apertura con batería crítica (≈ 8 %)"]);
   });
 
   it("una batería Baja (no crítica) no es alerta", () => {
-    expect(veredicto({ ultimaTemp: [{ nodo_id: 1, valor: 5 }], nodos: [nodo(1, { bat: 3.7 })] }).nivel).toBe("bien");
+    expect(veredicto({ ultimaTemp: [{ nodo_id: 1, valor: 22 }], nodos: [nodo(1, { bat: 3.7 })] }).nivel).toBe("bien");
   });
 });
 

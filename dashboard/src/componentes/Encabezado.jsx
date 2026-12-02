@@ -6,6 +6,7 @@ import { Link, NavLink, matchPath, useLocation } from "react-router-dom";
 import { useApi } from "../contexto/ApiContexto.jsx";
 import { colorNodo } from "../hooks/useTema.js";
 import { NODOS, etiquetaNodo, nombreNodo } from "../utils/nodos.js";
+import { RANGO_TEMP } from "../utils/umbrales.js";
 
 const SECCIONES = [
   { to: "/", texto: "Resumen", end: true },
@@ -91,7 +92,7 @@ function Marca() {
     <Link to="/" className="flex items-center px-3">
       <span className="leading-tight">
         <span className="block text-sm font-semibold text-texto">ThermaGuard</span>
-        <span className="block text-xs text-texto-3">Cadena de frío · 2–8 °C</span>
+        <span className="block text-xs text-texto-3">Cadena de frío · {RANGO_TEMP}</span>
       </span>
     </Link>
   );

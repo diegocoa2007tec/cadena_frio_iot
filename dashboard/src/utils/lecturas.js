@@ -8,7 +8,7 @@ const PEOR = { alerta: 3, aviso: 2, bien: 1 };
 const peor = (...niveles) => niveles.filter(Boolean).sort((a, b) => (PEOR[b] ?? 0) - (PEOR[a] ?? 0))[0] ?? null;
 const numero = (v) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 
-/** Temperatura de la caja: "5.4 °C" + En rango / Fuera de rango (2–8 °C). */
+/** Temperatura de la caja: "5.4 °C" + En rango / Fuera de rango (RANGO_TEMP). */
 export function lecturaTemperatura(valor) {
   const t = numero(valor);
   if (t === null) return null;

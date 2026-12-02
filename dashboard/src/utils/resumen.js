@@ -2,7 +2,7 @@
 // /api/nodos/estado y /api/alarmas: no inventan umbrales.
 
 import { NODOS_TEMPERATURA, estadoNodo, etiquetaNodo, fueraDeRango } from "./nodos.js";
-import { estadoBateria } from "./umbrales.js";
+import { RANGO_TEMP, estadoBateria } from "./umbrales.js";
 
 const esTemperatura = (nodoId) => NODOS_TEMPERATURA.includes(nodoId);
 const nombreTemperatura = `Temperatura (Nodos ${NODOS_TEMPERATURA.join(" y ")})`;
@@ -46,7 +46,7 @@ export function nodosReportando(nodos) {
 }
 
 /**
- * Respuesta a "¿todo en 2–8 °C y todos reportando?":
+ * Respuesta a "¿todo en rango (RANGO_TEMP) y todos reportando?":
  * { nivel: "bien" | "aviso" | "alerta", texto, partes: [texto...] }
  * - alerta: la temperatura de la caja fuera de rango, un nodo con sin_comunicacion
  *   activa o con batería Crítica (umbrales.js).
@@ -80,7 +80,7 @@ export function veredicto({ ultimaTemp, nodos }) {
   return {
     nivel: "bien",
     texto: "Todo en orden",
-    partes: [`Caja en 2–8 °C`, `${r.reportando} de ${r.meta} nodos reportando`],
+    partes: [`Caja en ${RANGO_TEMP}`, `${r.reportando} de ${r.meta} nodos reportando`],
   };
 }
 

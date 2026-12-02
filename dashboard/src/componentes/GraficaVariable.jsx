@@ -5,12 +5,12 @@ import { useApi } from "../contexto/ApiContexto.jsx";
 import { coloresGrafica } from "../hooks/useTema.js";
 import { TEMP_MAX, TEMP_MIN, esBinaria, formatearValor, nombreVariable, textoAbierta } from "../utils/nodos.js";
 import { formatearEje, formatearFechaHora } from "../utils/tiempo.js";
-import { BATERIA, BATERIA_CURVA, voltajeParaPorcentaje } from "../utils/umbrales.js";
+import { BATERIA, BATERIA_CURVA, RANGO_TEMP, voltajeParaPorcentaje } from "../utils/umbrales.js";
 
-/** Dominio Y de la temperatura: siempre incluye la franja de 2 a 8 °C con margen. */
+/** Dominio Y de la temperatura: siempre incluye la franja del rango seguro con margen. */
 export const dominioTemp = [
-  (min) => Math.min(0, Math.floor(min - 1)),
-  (max) => Math.max(10, Math.ceil(max + 1)),
+  (min) => Math.min(TEMP_MIN - 2, Math.floor(min - 1)),
+  (max) => Math.max(TEMP_MAX + 2, Math.ceil(max + 1)),
 ];
 
 /** Estilo común de ejes y cuadrícula: casi invisibles. */
@@ -21,12 +21,12 @@ export function propsEjes(c) {
   };
 }
 
-/** Franja azul muy tenue de 2 a 8 °C con su etiqueta. */
+/** Franja azul muy tenue del rango seguro con su etiqueta. */
 export function FranjaTemp({ colores }) {
   return [
     <ReferenceArea key="franja" y1={TEMP_MIN} y2={TEMP_MAX} fill={colores.franja} fillOpacity={0.07}
       stroke="none" ifOverflow="extendDomain">
-      <Label value="Rango seguro 2–8 °C" position="insideTopLeft" fill={colores.franja} fontSize={12} offset={8} />
+      <Label value={`Rango seguro ${RANGO_TEMP}`} position="insideTopLeft" fill={colores.franja} fontSize={12} offset={8} />
     </ReferenceArea>,
     <ReferenceLine key="min" y={TEMP_MIN} stroke={colores.franja} strokeDasharray="2 4" strokeOpacity={0.9} />,
     <ReferenceLine key="max" y={TEMP_MAX} stroke={colores.franja} strokeDasharray="2 4" strokeOpacity={0.9} />,

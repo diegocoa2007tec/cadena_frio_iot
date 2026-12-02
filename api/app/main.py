@@ -65,7 +65,7 @@ app = FastAPI(
     title="API Cadena de Frío IoT",
     version="1.0.0",
     description=(
-        "API REST del contenedor de vacunas (2 a 8 °C). Es el **único** componente que lee y "
+        "API REST del contenedor de vacunas (20 a 25 °C). Es el **único** componente que lee y "
         "escribe en MySQL: el suscriptor MQTT le manda los datos por HTTP.\n\n"
         "- Los **POST** requieren el header `X-API-Key` (botón *Authorize*).\n"
         "- Los **GET** son abiertos, de solo lectura, con límite y solo del envío activo.\n"

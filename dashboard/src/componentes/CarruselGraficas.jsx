@@ -17,7 +17,7 @@ import {
   eventosImpacto, periodosApertura, resumenCaja, resumenSeries, serieApertura, serieCaja, serieImpacto,
 } from "../utils/series.js";
 import { RANGOS, formatearEje, formatearFechaHora, rangoDesde } from "../utils/tiempo.js";
-import { ACELERACION, INCLINACION } from "../utils/umbrales.js";
+import { ACELERACION, INCLINACION, RANGO_TEMP } from "../utils/umbrales.js";
 import { CajaTooltip, FranjaTemp, dominioTemp, propsEjes } from "./GraficaVariable.jsx";
 import { AvisoError, EsqueletoGrafica, EstadoVacio, SelectorRango, Tabla, textoActualizado } from "./comunes.jsx";
 
@@ -187,7 +187,7 @@ function GraficaCaja({ datos, alto, largo, frase }) {
   const porNodo = resumenSeries(lista.filter((s) => NODOS_TEMPERATURA.includes(s.nodo_id)));
   const dominioX = [new Date(datos.rango.desde).getTime(), new Date(datos.rango.hasta).getTime()];
   const texto = `Temperatura de la caja: última ${caja.ultimo.toFixed(1)} °C, mínima ${caja.min.toFixed(1)}, máxima ${caja.max.toFixed(1)}`
-    + (fueraDeRango(caja.min) || fueraDeRango(caja.max) ? " (salió de 2–8 °C)." : ".");
+    + (fueraDeRango(caja.min) || fueraDeRango(caja.max) ? ` (salió de ${RANGO_TEMP}).` : ".");
 
   return (
     <div>

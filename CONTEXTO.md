@@ -29,7 +29,7 @@ Por decisión del equipo, nada del proyecto se trata como secreto: el TOPIC_PREF
 | 17 | Secretos | No aplican. Nada del proyecto es secreto. |
 | 18 | Client IDs de MQTT | Se revisó el código: la librería 3.4 y el suscriptor usan `thermaguard-8f2ee8285128-...`. Esos son los que valen (sección 7.3). Los `tc1004b-tg-...` eran un plan del 26 de noviembre que nunca se programó. |
 | 19 | Reguladores | Solo se necesitan 4 HT7333, uno para cada nodo del 1 al 4. El nodo 5 va directo al powerbank. |
-| 20 | Conexión de los actuadores | Los 3 LEDs de alta potencia van del pin D6 directo a GND: los alimenta el D6. Los 4 buzzers toman el positivo de los 3.3 V de la placa y sus 4 negativos van al colector del 2N2222A. |
+| 20 | Conexión de los actuadores | Los 3 LEDs de alta potencia van del pin D6 directo a GND: los alimenta el D6. Los 4 buzzers toman el positivo del pin VU de la placa (5 V del USB, desde el 2 de diciembre; antes de los 3.3 V) y sus 4 negativos van al colector del 2N2222A. |
 | 21 | Sensor del nodo 3 | LDR GL5516. |
 | 22 | Umbral de batería baja | 3.30 V, definitivo. Es el valor que ya tiene la librería, así que no hay que cambiar código. |
 
@@ -123,7 +123,6 @@ Ruta local: los nodos sensores le hablan directo al nodo 5 por ESP-NOW en el can
 - 8a8ea63: Toño ajusta el nodo 5 para las alarmas retomadas de la 3.4.2.
 - 9425f5c: Toño agrega un antirrebote al nodo 3 (200 ms para abrir y 1 s para cerrar).
 - 224128d y ae39582: se cambia `ThermaGuard6.zip` (3.4.1) por `ThermaGuard7.zip` (3.4.2).
-- 856cffe: el tablero y `/api/resumen` marcan fuera de rango con 20 a 27 °C.
 - Pendiente: corregir el nombre del zip en `nodos/README.md` (debe ser `ThermaGuard7.zip`).
 
 **Cuentas de GitHub:** se sube con la cuenta del Tec de Diego (diegocoa2007tec); después de subir, `gh` se regresa a su cuenta personal (diegocoa2007). Los compañeros usan sus cuentas del Tec y suben por pull request o directo a `main`.
@@ -185,13 +184,16 @@ Sketch de Renato (`nodo3_luz.ino`, 949ff21; decisión 6):
 - Selección del multiplexor: S0 en D7 (pata 10) y S1 en D6 (pata 9). Es lo último que se resolvió con Renato y manda sobre lo que se haya visto antes en la placa.
 - Canal 0 (S1 = 0, S0 = 0): la LDR. Canal 1 (S1 = 0, S0 = 1): el divisor de la batería, 10k y 10k (factor 2). Después de cambiar de canal descarta una lectura de A0, y al terminar de leer la batería regresa al canal 0.
 - LED local en D2.
-- Lee la luz cada 50 ms, promediando 8 muestras. Umbrales de Renato (e09d733): abre con 9.1 % o más y cierra con menos de 9.0 %. Manda `luz` = 1 cuando está abierto y 0 cuando está cerrado; el umbral se aplica en el nodo y nunca se manda el ADC crudo.
+- Lee la luz cada 50 ms, promediando 8 muestras. Histéresis: 9.1 % para abrir y 9.0 % para cerrar (Renato los bajó en e09d733; antes eran 17 y 16 %). Entre 9.0 y 9.1 % hay apenas una cuenta del ADC.
+- Antirrebote (9425f5c): el cambio solo cuenta si la luz se queda del otro lado del umbral 200 ms para abrir (`TIEMPO_CONFIRMAR_ABIERTA_MS`) y 1 s para cerrar (`TIEMPO_CONFIRMAR_CERRADA_MS`). La alarma de apertura sale unos 200 ms después y el fin, 1 s después. Manda `luz` = 1 cuando está abierto y 0 cuando está cerrado; el umbral se aplica en el nodo y nunca se manda el ADC crudo.
 - Al abrir o cerrar pide una lectura inmediata, así que la alarma de apertura y su fin salen al instante.
 - Manda `bat`. Si la batería da menos de 2.2 V (switch apagado o solo USB) la reporta como NAN y la librería no la manda.
 - El de Toño del 1 de diciembre leía A0 directo, sin manejar el multiplexor, y con esta placa no servía.
 - Su `config.h` solo necesita la contraseña real en `WIFI_PASS`.
 
 Problema del 1 de diciembre: la caja se detectaba a veces sí y a veces no. El código no tomaba en cuenta el multiplexor, así que este elegía una entrada al azar y no siempre la de la LDR. Renato lo resolvió especificando en su código la entrada del multiplexor que se usa, y ya funciona.
+
+Prueba del 1 de diciembre en la noche (revisada en el tablero): el nodo 3 sí manda una alarma de apertura cada vez que se abre la caja y el tablero sigue bien abierto y cerrado. Lo que falló fue el sonido del nodo 5 (sección 5.7). Además salen ráfagas de aperturas en pocos segundos (por ejemplo, 7 entre las 21:59:38 y las 22:00:02), que cuadran con el ruido de la LDR cerca del umbral, porque la histéresis es de una cuenta del ADC. Por eso se agregó el antirrebote (9425f5c), que todavía no se sube a la placa.
 
 ### 5.6 Nodo 4: acelerómetro
 
@@ -209,17 +211,27 @@ Código de Carlos (`nodo4_acelerometro.ino`), con algo de asesoría de Toño. Se
 ### 5.7 Nodo 5: actuadores
 
 Sketch de Toño del 1 de diciembre (`nodo5_actuadores.ino` y su `config.h`):
-- 4 buzzers activos de 5 V controlados desde D5 (`PINES_BUZZER {D5}`). El positivo de los 4 va a los 3.3 V de la placa y sus 4 negativos van al colector de un 2N2222A, que tiene una resistencia de 1 kΩ en la base hacia D5; el transistor cierra el circuito a tierra cuando D5 está en HIGH. Son buzzers de 5 V trabajando con 3.3 V. `BUZZER_NIVEL_ENCENDIDO HIGH`; se cambia a `LOW` si la etapa de conmutación enciende con LOW (síntoma: ruido continuo desde que se conecta y ningún `ALERTA` en el Serial).
+- 4 buzzers activos de 5 V controlados desde D5 (`PINES_BUZZER {D5}`). El positivo de los 4 va al pin VU de la placa (5 V del USB; hasta el 1 de diciembre iba a los 3.3 V y sonaban más bajo) y sus 4 negativos van al colector de un 2N2222A, que tiene una resistencia de 1 kΩ en la base hacia D5; el transistor cierra el circuito a tierra cuando D5 está en HIGH. `BUZZER_NIVEL_ENCENDIDO HIGH`; se cambia a `LOW` si la etapa de conmutación enciende con LOW (síntoma: ruido continuo desde que se conecta y ningún `ALERTA` en el Serial).
 - 3 LEDs de alta potencia en paralelo, del pin D6 directo a GND, sin transistor: los alimenta el propio D6 (`PINES_LED`, `LED_NIVEL_ENCENDIDO`). Un GPIO del ESP8266 da como máximo unos 12 mA, que se reparten entre los tres; esa corriente es la que va en las especificaciones de la Tabla 11. Siguen exactamente a los buzzers: mismo patrón y al mismo tiempo.
 - Ya no hay motor de vibración (descartado el 30 de noviembre).
 - Recibe latidos y alarmas por ESP-NOW sin registrar peers e identifica al emisor por `origen`. Imprime su MAC por Serial al arrancar. No se suscribe a MQTT y no repite una alarma con el mismo `contador`.
 - Si un nodo del 1 al 4 pasa 3 × intervalo + 5 s (35 s) sin mandar latidos, publica la alarma `sin_comunicacion` una vez por cada pérdida, con el número del nodo perdido en `valor` y los segundos de espera en `umbral`.
 - Al sonar publica el estado `actuando:<tipo>` e imprime en el Serial `ALERTA <tipo> (nodo N, valor X)`.
-- Desde la 3.4.2 (8a8ea63): si el nodo 5 se reinicia (por ejemplo, por una caída de voltaje al sonar) pierde qué alarmas estaban sonando, y el latido del sensor se las regresa: `actuar()` llega con `valor` = NAN. La apertura y la orientación vuelven a sonar; la temperatura no, porque es un aviso de 5 s que ya sonó al empezar. Al arrancar imprime `[INIT] Motivo del ultimo reinicio`: si dice "Power On" o "External System" sin que nadie haya desconectado la placa, fue una caída de voltaje.
+- Alarmas retomadas (8a8ea63, con la librería 3.4.2): si el nodo 5 se reinicia, el siguiente latido le avisa qué alarmas siguen activas y `actuar()` llega con `valor` en NAN. La apertura y la orientación vuelven a sonar; la temperatura no, porque es un aviso de 5 s que ya sonó cuando empezó y, si el reinicio fue por voltaje, repetirlo en cada arranque podría ciclarlo.
+- Al arrancar imprime `[INIT] Motivo del ultimo reinicio: ...` (`ESP.getResetReason()`).
 - Usa `nodo.alTerminar(fin)` para dejar de sonar cuando la alarma termina (o cuando el nodo pierde comunicación) y `nodo.sinActuar(...)` para impacto, batería y `sin_comunicacion` (se registran pero no suenan ni publican `actuando`).
 - La placa del nodo 5 es una NodeMCU de otra versión: necesitó driver USB CH340 o CP210x para que apareciera su puerto COM.
 - Alimentación: un powerbank de 50,000 mAh conectado directo al micro-USB de la NodeMCU, sin regulador (decisión 5).
 - No manda `bat`: no hay celda que medir por A0. La librería tampoco lo dejaría pasar, porque descarta cualquier lectura de batería fuera de 2.5 a 4.3 V (y si no se le da función `leerBateria`, no manda nada). Por eso el nodo 5 no tiene mediciones en la base; solo publica estados y alarmas.
+
+Prueba del 1 de diciembre en la noche (revisada en el tablero y la bitácora): con el nodo 3, los buzzers dieron el pitido inicial de la apertura y luego ya no siguieron el patrón aunque la caja seguía abierta. Con el nodo 4 (orientación) sí funcionó.
+- El nodo 5 sí reaccionó a cada apertura entre las 21:58 y las 22:00 (publicó `actuando:apertura` cada vez), pero en esos minutos se desconectó del broker (Last Will) y volvió a arrancar varias veces. Se nota porque sus estados llegan con hora de 1969 (recién prendido, sin NTP).
+- Varios reinicios vienen justo después de empezar a sonar: a las 22:13 sonó 5 s por temperatura y a los 44 s ya se había caído. La apertura (2 s encendido) lo tira más que la orientación (0.5 s).
+- Entre las 22:20 y las 23:46 el nodo 5 no publicó nada, así que en la prueba de las 23:33 no estaba conectado al broker.
+- Por qué se calla: al reiniciarse, el nodo 5 olvida qué alarma estaba sonando. El nodo 3 no repite la alarma mientras la caja siga abierta, solo manda latidos, y la librería 3.4.1 usaba los latidos únicamente para terminar alarmas, no para empezarlas. La 3.4.2 ya los retoma.
+- Causa probable (falta confirmarla, sección 18): caída de voltaje. Los 4 buzzers tomaban corriente de los 3.3 V de la placa, del mismo regulador del ESP8266, justo cuando el Wi-Fi transmite (al sonar publica `actuando:<tipo>`). Los LEDs no son la causa: D6 solo da unos 12 mA.
+
+Prueba del 2 de diciembre (00:14): con los buzzers en VU suenan más fuerte, pero el nodo 5 se sigue reiniciando. Todavía no se subían a las placas los sketches nuevos de los nodos 3 y 5 ni la 3.4.2. Esos cambios no evitan el reinicio, pero hacen que vuelva a sonar después de uno y dicen el motivo. Siguientes pasos en la sección 18.
 
 Los sonidos están en la sección 6.9.
 
@@ -238,7 +250,7 @@ Los sonidos están en la sección 6.9.
 - Clases: `TGNodoSensor` (nodos 1, 3 y 4), `TGNodoRespaldo` (nodo 2, hereda de la de sensor), `TGNodoActuadores` (nodo 5), `TGConfig` y `TGLectura`.
 - Ejemplos: `nodo1_temperatura`, `nodo2_respaldo`, `nodo_sensor` y `nodo_actuadores` (este último todavía trae `PIN_BUZZER` en D5 y `PIN_MOTOR` en D6; el sketch real del nodo 5 ya no usa motor).
 - `medirAhora()`: manda una lectura al instante.
-- `actuar(tipo, origen, valor)`: función que escribe el programador del nodo 5.
+- `actuar(tipo, origen, valor)`: función que escribe el programador del nodo 5. Desde la 3.4.2, `valor` en NAN quiere decir alarma retomada por latido.
 - `nodo.alTerminar(fin)`: en el nodo 5, se llama cuando una alarma termina o cuando el nodo pierde comunicación (desde la 3.2).
 - `nodo.sinActuar(tipo)`: en el nodo 5, deja un tipo sin sonido (desde la 3.3).
 
@@ -251,7 +263,7 @@ Los sonidos están en la sección 6.9.
 - **3.3:** el rango de la alarma de temperatura pasa a 20 a 25 °C (`TG_TEMP_ALARMA_MIN` y `TG_TEMP_ALARMA_MAX` en `tg_contrato.h`; cada nodo con temperatura lo toma al recompilar) y aparece `nodo.sinActuar(tipo)`. La temperatura simulada pasa a 20.5 a 24.5 °C.
 - **3.4:** sin red, las alarmas se guardan en LittleFS (hasta 200). Antes de la 3.4 en LittleFS solo estaban `seq` y `aseq`. Agrega el estado `dormido` antes de un deep sleep.
 - **3.4.1 (1 de diciembre):** el nodo 2 escucha hasta 10 s (antes 4 s) cada vez que despierta; se corta en cuanto llega el latido.
-- **3.4.2 (2 de diciembre):** si un latido trae una alarma activa que el nodo 5 no tenía (porque se reinició o se perdió el mensaje de alarma), el nodo 5 la retoma: llama `actuar(tipo, origen, NAN)` y publica `actuando:<tipo>`. Solo cambia `tg_actuadores`, así que basta reinstalarla en el nodo 5.
+- **3.4.2 (2 de diciembre):** solo cambia `tg_actuadores` (nodo 5). Si un latido trae una alarma activa que el nodo 5 no tenía (se reinició o se perdió el mensaje de alarma), la retoma: llama `actuar(tipo, origen, NAN)` y publica `actuando:<tipo>`, también con la temperatura aunque el sketch no la haga sonar. Sin compilar todavía cuando se subió.
 
 ### 6.4 MQTT y operación sin red
 
@@ -528,7 +540,7 @@ Last Will (sin timestamp, QoS 1, sin retain): `{"nodo_id":1,"estado":"desconexio
 **Solución de alimentación (para la sección 7.1):**
 - Nodos 1 a 4: una celda 18650 de litio de 3.7 V cada uno (hay 4 Haidi de 2600 mAh y 1 más), regulador HT7333-A de 3.3 V (los 4 que se compraron, uno por nodo), capacitor, divisor en A0 para leer la batería y switch.
 - Nodo 5: un powerbank de 50,000 mAh conectado directo al micro-USB de la NodeMCU, sin regulador externo (la placa regula sus 3.3 V con su propio regulador). No se mide su batería.
-- Los buzzers toman 3.3 V de la placa y los LEDs se alimentan del pin D6, así que el boost converter que se compró no se usa.
+- Los buzzers toman 5 V del pin VU de la placa (desde el 2 de diciembre) y los LEDs se alimentan del pin D6, así que el boost converter que se compró no se usa.
 
 **Energía:**
 - El presupuesto de la Etapa 2 suponía deep sleep y envío cada 5 min; ya no aplica. Ahora el nodo 1 y los nodos 3, 4 y 5 están siempre despiertos, el nodo 2 duerme como respaldo y el intervalo es de 10 s.
@@ -657,7 +669,7 @@ Estado al 1 de diciembre en la noche. "Lleno" quiere decir que ya tiene texto; "
 | 3.3 Nodo 2: temperatura respaldo | Vacío | Tablas 5 y 6, Figuras 5 a 7; explicar deep sleep (D0 a RST), despertar antes del latido y condiciones del relevo |
 | 3.4 Nodo 3: luz | Vacío | Tablas 7 y 8, Figuras 8 a 10; umbral de luz e histéresis en el nodo |
 | 3.5 Nodo 4: acelerómetro | Vacío | Tablas 9 y 10, Figuras 11 a 13; ADXL335 con SN74HC4852N hacia el único ADC, cálculo de magnitud e inclinación |
-| 3.6 Nodo 5: actuadores | Vacío | Tablas 11 y 12, Figuras 14 a 16; buzzers a 3.3 V con el 2N2222A, LEDs alimentados por D6, alimentación por powerbank, `sin_comunicacion`; justificar que no tiene sensor |
+| 3.6 Nodo 5: actuadores | Vacío | Tablas 11 y 12, Figuras 14 a 16; buzzers a 5 V (pin VU) con el 2N2222A, LEDs alimentados por D6, reinicios al sonar y cómo se resolvieron, alimentación por powerbank, `sin_comunicacion`; justificar que no tiene sensor |
 | 3.7 Sensor adicional | Vacío | Hoy no hay sensor adicional; decidir qué se pone |
 
 Cada nodo lleva la misma plantilla: identificación y función, variables adquiridas, tabla de componentes (componente, modelo, cantidad, especificaciones eléctricas), tabla de pines (pin NodeMCU, GPIO, conectado a, interfaz, función), diagrama de Fritzing con su `.fzz`, fotos del prototipo, lógica de funcionamiento con diagrama de estados, muestreo y transmisión, eventos y alarmas, expresiones booleanas con tabla de verdad, y enlace al código en el repo.
@@ -791,16 +803,24 @@ Ya se resolvieron y no van aquí: la alimentación del nodo 5 (powerbank), la ve
 ### Por confirmar
 
 1. **Batería real de los nodos 1 a 4:** en la base la del nodo 1 es simulada (3.85 V) y de los nodos 2 y 4 no hay lecturas de `bat` (los nodos 3 y 4 ya la leen en el código). Hace falta para la alarma de batería y para la sección 7.
-2. **Powerbank del nodo 5:** verificar que no se apague solo. Muchos powerbanks cortan la salida cuando el consumo es bajo, y la NodeMCU consume poco cuando los buzzers están apagados.
+2. **Powerbank del nodo 5:** verificar que no se apague solo. Muchos powerbanks cortan la salida cuando el consumo es bajo, y la NodeMCU consume poco cuando los buzzers están apagados. El nodo 5 estuvo sin publicar de las 22:20 a las 23:46 del 1 de diciembre; podría ser esto.
 3. **TOPIC_PREFIX en el reporte:** ya no es secreto, pero hay que decidir si el reporte lo muestra. La frase de la sección 4.2 hay que corregirla de todos modos, porque el prefijo sí está dentro del zip del repo.
 4. **Segunda duda de Diego sobre los nodos 1 y 2:** sigue sin contarse.
 5. **Retroalimentación del profesor en el Avance 1**, para la sección 1.9.
+6. **Motivo de los reinicios del nodo 5:** confirmar con el Monitor Serie que son caídas de voltaje (sección 5.7). El sketch propuesto imprime `ESP.getResetReason()` al arrancar: si dice "Power On" o "External System" sin que nadie lo haya desconectado, fue el voltaje.
 
 ### Código y repo
 
 - Corregir el nombre del zip en las líneas 13 y 17 de `nodos/README.md`: dicen `ThermaGuard.zip` y debe ser `ThermaGuard7.zip`.
 - Reinstalar la librería 3.4.2 (`ThermaGuard7.zip`) en las placas de los nodos 2 y 5 y volver a cargarles su sketch. Los nodos 1, 3 y 4 no cambian.
-- Renato sube la versión final del sketch del nodo 3, partiendo de 9425f5c (antirrebote de Toño: 200 ms para abrir y 1 s para cerrar). Cuando esté, se actualiza la sección 5.5 con sus pines, umbrales y variables.
+- Renato sube la versión final del sketch del nodo 3, partiendo de 9425f5c (antirrebote de Toño: 200 ms para abrir y 1 s para cerrar). Cuando esté, se compila, se sube a la placa y se actualiza la sección 5.5 con sus pines, umbrales y variables.
+- Subir a la placa el sketch nuevo del nodo 5 (8a8ea63). Compilarlo primero: se escribió sin compilar.
+- Reinicios del nodo 5 (los buzzers ya están en VU y se sigue reiniciando). En este orden:
+  1. Con el sketch nuevo, ver en el Monitor Serie el motivo del reinicio. "Power On" o "External System" sin desconectarlo es voltaje; "Hardware Watchdog", "Software Watchdog" o "Exception" es software.
+  2. Si es voltaje: un diodo (1N4007 o 1N4148) en paralelo con los buzzers, con el cátodo a los 5 V y el ánodo al colector del 2N2222A, para el pico de la bobina al apagarlos; y un capacitor de 470 a 1000 µF entre VU y GND cerca de los buzzers.
+  3. Si sigue: probar con el nodo 5 conectado a la laptop en lugar del powerbank, para descartar el cable o el powerbank.
+  4. Prueba opcional: patrón de apertura de 1 s encendido y 1 s apagado (`APERTURA_ON_MS` y `APERTURA_OFF_MS`). Si deja de reiniciarse, confirma que es energía, pero es un parche: la temperatura sigue sonando 5 s seguidos.
+- LEDs del nodo 5 (opcional): no son los que tiran la placa. Pasarlos a un transistor desde 5 V, con una resistencia por LED (unos 100 Ω para un LED blanco a 20 mA), solo serviría para que brillen más y no forzar el pin. Si se quedan como están, el reporte justifica que van sin resistencia y con unos 12 mA (Tabla 11).
 - El rango de 20 a 27 °C ya está en el código de la API (`TEMP_MIN` y `TEMP_MAX` en `api/app/rutas/dashboard.py`) y del tablero (`TEMPERATURA` en `dashboard/src/utils/umbrales.js`). Falta actualizar la API en el servidor (de paso queda la versión que acepta `dormido`) y desplegar el tablero en Vercel.
 - Opcional: agregar `respaldo_activo:*` a la lista de estados de la API para quitar el WARNING.
 - Actualizar el PDF del contrato (sigue en v3.1) a lo que ya hace la librería (3.2 a 3.4.2), o anexar el contrato 3.4.
@@ -816,7 +836,7 @@ Ya se resolvieron y no van aquí: la alimentación del nodo 5 (powerbank), la ve
 - Prueba del relevo: sacar de `estados_nodo` la hora del `respaldo_activo:sin_latido` que ya está en la base, o repetirla (apagar el nodo 1 y comprobar que el nodo 2 toma el control y que suena el nodo 5). Va en las secciones 4.9, 8.3 y 8.5.
 - Prueba de `sin_comunicacion` apagando el nodo 3 o el 4 (ya hay alarmas en la base; falta documentarla).
 - Probar las alarmas de temperatura con el rango 20 a 25 °C.
-- Probado el 1 de diciembre: al voltear la caja suenan los actuadores del nodo 5 y el tablero muestra la alarma; al abrir la caja el tablero muestra la apertura. Falta probar que la alarma de apertura se apague al cerrar (el LED está a 1 cm de la LDR y la histéresis es de 0.1 %), calibrar `bat` del nodo 3 con multímetro y sacar capturas para el reporte.
+- Probado el 1 de diciembre: al voltear la caja suenan los actuadores del nodo 5 y el tablero muestra la alarma; al abrir la caja el tablero muestra la apertura, pero el nodo 5 se reinicia y deja de sonar (sección 5.7). El 2 de diciembre, con los buzzers en VU, se sigue reiniciando. Falta: repetir con los sketches nuevos y la 3.4.2 en las placas, probar que la alarma de apertura se apague al cerrar (el LED está a 1 cm de la LDR y la histéresis es de 0.1 %), calibrar `bat` del nodo 3 con multímetro y sacar capturas para el reporte.
 - Medir la corriente de cada nodo y hacer la prueba de descarga para la sección 7.6.
 - Llenar la matriz de pruebas (Tabla 22).
 

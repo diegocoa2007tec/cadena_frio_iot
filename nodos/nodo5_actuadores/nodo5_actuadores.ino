@@ -23,6 +23,13 @@
 // la temperatura suena primero; luego sigue la apertura y después la
 // orientación, si todavía están activas.
 //
+// Diagnóstico por Monitor Serie (115200):
+//   [ACT] >>> SUENA: <qué alarma, de qué nodo y por qué>   cuando empieza a sonar
+//   [ACT] <<< SILENCIO                                     cuando se calla
+//   [EST] cada 3 s: qué está sonando, nivel real de los pines y alarmas activas
+//   Si los buzzers suenan pero [EST] dice "silencio" y D5=LOW, el ruido NO viene
+//   de una alarma: revisar el cableado o BUZZER_NIVEL_ENCENDIDO.
+//
 // Requiere ThermaGuard 3.4 en todas las placas.
 //
 // Al arrancar imprime por Serial su MAC: esa es la que va en MAC_ACTUADORES
@@ -49,6 +56,9 @@
 #ifndef DURACION_MS
   #define DURACION_MS 5000
 #endif
+#ifndef PERIODO_ESTADO_MS
+  #define PERIODO_ESTADO_MS 3000    // cada cuánto se imprime la línea [EST]
+#endif
 
 // ---------------- PATRONES ----------------
 const unsigned long APERTURA_ON_MS = 2000UL;
@@ -71,7 +81,82 @@ bool aperturaActiva = false;      // la caja sigue abierta (nodo 3)
 bool orientacionActiva = false;   // el contenedor sigue inclinado (nodo 4)
 bool buzzersEncendidos = false;   // buzzers y LEDs (van siempre juntos)
 unsigned long tCambioBuzzerMs = 0;
+unsigned long ultimoEstadoMs = 0;
 
+// Motivo de cada sonido, para imprimirlo en el Serial.
+char motivoApertura[80] = "";
+char motivoOrientacion[80] = "";
+char motivoContinuo[80] = "";
+
+// ---------------- DIAGNÓSTICO ----------------
+const char *nombrePin(uint8_t pin) {
+  if (pin == D0) return "D0";
+  if (pin == D1) return "D1";
+  if (pin == D2) return "D2";
+  if (pin == D3) return "D3";
+  if (pin == D4) return "D4";
+  if (pin == D5) return "D5";
+  if (pin == D6) return "D6";
+  if (pin == D7) return "D7";
+  if (pin == D8) return "D8";
+  return "GPIO?";
+}
+
+const char *textoNivel(uint8_t nivel) {
+  return nivel == HIGH ? "HIGH" : "LOW";
+}
+
+unsigned long segundos() {
+  return millis() / 1000UL;
+}
+
+const char *motivoDe(Sonido s) {
+  switch (s) {
+    case SONIDO_APERTURA:    return motivoApertura;
+    case SONIDO_ORIENTACION: return motivoOrientacion;
+    case SONIDO_CONTINUO:    return motivoContinuo;
+    default:                 return "";
+  }
+}
+
+const char *patronDe(Sonido s) {
+  switch (s) {
+    case SONIDO_APERTURA:    return "2 s encendido / 0.5 s apagado hasta que se cierre";
+    case SONIDO_ORIENTACION: return "0.5 s encendido / 0.5 s apagado hasta que se enderece";
+    case SONIDO_CONTINUO:    return "encendido de corrido 5 s";
+    default:                 return "";
+  }
+}
+
+// Imprime el nivel real de cada pin de actuador (lo que hay en la salida).
+void imprimirPines() {
+  for (uint8_t i = 0; i < NUM_BUZZERS; i++) {
+    Serial.printf(" %s(buzzer)=%s", nombrePin(pinesBuzzer[i]), textoNivel(digitalRead(pinesBuzzer[i])));
+  }
+  for (uint8_t i = 0; i < NUM_LEDS; i++) {
+    Serial.printf(" %s(LED)=%s", nombrePin(pinesLed[i]), textoNivel(digitalRead(pinesLed[i])));
+  }
+}
+
+// Línea periódica: qué suena, cómo están los pines y qué alarmas siguen activas.
+void imprimirEstado() {
+  if (millis() - ultimoEstadoMs < PERIODO_ESTADO_MS) return;
+  ultimoEstadoMs = millis();
+
+  Serial.printf("[EST] t=%lus | ", segundos());
+  if (sonido == SONIDO_NINGUNO) {
+    Serial.print("silencio");
+  } else {
+    Serial.printf("sonando: %s", motivoDe(sonido));
+    if (!buzzersEncendidos) Serial.print(" (en la pausa entre pulsos)");
+  }
+  Serial.print(" |");
+  imprimirPines();
+  Serial.printf(" | apertura activa: %s | orientacion activa: %s\n",
+                aperturaActiva ? "SI" : "no", orientacionActiva ? "SI" : "no");
+}
+
+// ---------------- CONTROL DE ACTUADORES ----------------
 // Prende o apaga los buzzers y los LEDs al mismo tiempo.
 void escribirBuzzers(bool encender) {
   uint8_t nivelBuzzer = encender ? BUZZER_NIVEL_ENCENDIDO
@@ -108,6 +193,13 @@ Sonido sonidoPersistente() {
 void empezarSonido(Sonido nuevo) {
   // Si ya están sonando los mismos pulsos, no se reinician.
   if (nuevo == sonido && nuevo != SONIDO_CONTINUO) return;
+
+  if (nuevo == SONIDO_NINGUNO) {
+    Serial.printf("[ACT] t=%lus <<< SILENCIO: buzzers y LEDs apagados\n", segundos());
+  } else {
+    Serial.printf("[ACT] t=%lus >>> SUENA: %s (%s)\n", segundos(), motivoDe(nuevo), patronDe(nuevo));
+  }
+
   // Si los pulsos vienen después de otro sonido, empiezan con su pausa para
   // que se distinga el cambio; si vienen del silencio, suenan de inmediato.
   bool despuesDeOtro = (sonido != SONIDO_NINGUNO);
@@ -145,6 +237,8 @@ void actualizarBuzzers() {
       break;
     case SONIDO_CONTINUO:
       if (ahora - tCambioBuzzerMs >= DURACION_MS) {
+        Serial.printf("[ACT] t=%lus terminaron los %lu s de: %s\n",
+                      segundos(), (unsigned long)(DURACION_MS / 1000), motivoContinuo);
         empezarSonido(sonidoPersistente());   // regresa a la apertura u orientación si siguen
       }
       break;
@@ -157,23 +251,34 @@ void actualizarBuzzers() {
 // La biblioteca la llama una vez por cada alarma nueva. Impacto, batería y
 // sin_comunicacion no llegan aquí (sinActuar en setup()).
 void actuar(uint8_t tipo, uint8_t origen, float valor) {
-  Serial.printf("ALERTA %s (nodo %u, valor %.2f)\n", tgTextoAlarma(tipo), origen, valor);
+  Serial.printf("[ACT] t=%lus ALERTA recibida: %s del nodo %u (valor %.2f)\n",
+                segundos(), tgTextoAlarma(tipo), origen, valor);
 
   switch (tipo) {
     case TG_AL_APERTURA:
+      snprintf(motivoApertura, sizeof(motivoApertura),
+               "APERTURA - el nodo %u detecto luz (caja abierta)", origen);
       aperturaActiva = true;
-      Serial.println(F("[ACT] Apertura: 2 s / 0.5 s hasta que se cierre"));
       actualizarSonidoPersistente();
       break;
 
     case TG_AL_ORIENTACION:
+      snprintf(motivoOrientacion, sizeof(motivoOrientacion),
+               "ORIENTACION - el nodo %u esta inclinado %.1f grados (mas de 5 s)", origen, valor);
       orientacionActiva = true;
-      Serial.println(F("[ACT] Orientacion: 0.5 s / 0.5 s hasta que se enderece"));
       actualizarSonidoPersistente();
       break;
 
-    default:   // temperatura
-      Serial.printf("[ACT] %s: %lu s de corrido\n", tgTextoAlarma(tipo), (unsigned long)(DURACION_MS / 1000));
+    case TG_AL_TEMPERATURA:
+      snprintf(motivoContinuo, sizeof(motivoContinuo),
+               "TEMPERATURA - el nodo %u mide %.1f C, fuera de %.0f a %.0f C",
+               origen, valor, TG_TEMP_ALARMA_MIN, TG_TEMP_ALARMA_MAX);
+      empezarSonido(SONIDO_CONTINUO);
+      break;
+
+    default:   // no debería llegar (los demás tipos están en sinActuar)
+      snprintf(motivoContinuo, sizeof(motivoContinuo),
+               "%s - nodo %u, valor %.2f", tgTextoAlarma(tipo), origen, valor);
       empezarSonido(SONIDO_CONTINUO);
       break;
   }
@@ -184,10 +289,10 @@ void actuar(uint8_t tipo, uint8_t origen, float valor) {
 void terminar(uint8_t tipo, uint8_t origen) {
   if (tipo == TG_AL_APERTURA) {
     aperturaActiva = false;
-    Serial.printf("[ACT] Apertura terminada (nodo %u)\n", origen);
+    Serial.printf("[ACT] t=%lus fin de APERTURA: el nodo %u avisa que la caja se cerro\n", segundos(), origen);
   } else if (tipo == TG_AL_ORIENTACION) {
     orientacionActiva = false;
-    Serial.printf("[ACT] Orientacion terminada (nodo %u)\n", origen);
+    Serial.printf("[ACT] t=%lus fin de ORIENTACION: el nodo %u avisa que se enderezo\n", segundos(), origen);
   } else {
     return;
   }
@@ -203,6 +308,20 @@ void setup() {
   Serial.begin(115200);
   iniciarBuzzers();
   delay(200);
+
+  Serial.println();
+  Serial.println("[INIT] Nodo 5 (actuadores) arrancando");
+  Serial.print("[INIT] Buzzers:");
+  for (uint8_t i = 0; i < NUM_BUZZERS; i++) Serial.printf(" %s", nombrePin(pinesBuzzer[i]));
+  Serial.printf(" (encienden con %s) | LEDs:", textoNivel(BUZZER_NIVEL_ENCENDIDO));
+  for (uint8_t i = 0; i < NUM_LEDS; i++) Serial.printf(" %s", nombrePin(pinesLed[i]));
+  Serial.printf(" (encienden con %s)\n", textoNivel(LED_NIVEL_ENCENDIDO));
+  Serial.print("[INIT] Actuadores APAGADOS ahora:");
+  imprimirPines();
+  Serial.println();
+  Serial.println("[INIT] Si en este momento suenan los buzzers, el ruido NO es una alarma:");
+  Serial.println("[INIT] revisar cableado/transistor o cambiar BUZZER_NIVEL_ENCENDIDO en config.h.");
+  Serial.println("[INIT] Suenan: apertura, orientacion y temperatura. No suenan: impacto, bateria, sin_comunicacion.");
 
   TGConfig cfg;
   cfg.nodoId      = NODO_ID;
@@ -223,4 +342,5 @@ void setup() {
 void loop() {
   nodo.loop();         // Sin delay() largos: Wi-Fi, MQTT y ESP-NOW dependen de esto
   actualizarBuzzers();
+  imprimirEstado();
 }

@@ -20,8 +20,8 @@ const int MUX_S1 = D6;   // Pin 9  del SN74HC4852N (cable turquesa)
 
 // ---- Calibración de luz y batería ----
 const int MUESTRAS = 8;
-const float LUZ_ENCENDER = 17.0f;          // % de luz para considerar la caja abierta
-const float LUZ_APAGAR   = 16.0f;          // % de luz para considerarla cerrada otra vez
+const float LUZ_ENCENDER = 9.1f;           // >= 9.1 % de luz para considerar la caja abierta
+const float LUZ_APAGAR   = 9.0f;           // < 9.0 % de luz para considerarla cerrada otra vez
 const unsigned long PERIODO_LUZ_MS = 50;   // lectura de luz cada 50 ms
 
 const float FACTOR_DIVISOR   = 2.0f;       // Dos resistencias iguales (10 kΩ / 10 kΩ)
@@ -76,7 +76,7 @@ void actualizarLed() {
   ultimaLuz = luz;
   bool antes = ledEncendido;
 
-  if (!ledEncendido && luz > LUZ_ENCENDER) {
+  if (!ledEncendido && luz >= LUZ_ENCENDER) {
     ledEncendido = true;
   } else if (ledEncendido && luz < LUZ_APAGAR) {
     ledEncendido = false;
@@ -146,7 +146,7 @@ void setup() {
 
   // Estado inicial de luz y batería antes de la primera lectura de la biblioteca
   float luz = leerLuz();
-  ledEncendido = luz > LUZ_ENCENDER;
+  ledEncendido = (luz >= LUZ_ENCENDER);
   digitalWrite(LED, ledEncendido ? HIGH : LOW);
   leerBateria();
 

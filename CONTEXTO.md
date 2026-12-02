@@ -10,12 +10,12 @@ Por decisión del equipo, nada del proyecto se trata como secreto: el TOPIC_PREF
 
 | # | Tema | Decisión |
 | --- | --- | --- |
-| 1 | Versión de la librería | ThermaGuard 3.4.1 es la oficial y la última. Es la que trae `ThermaGuard6.zip` (su `library.properties` dice `version=3.4.1`). La 3.4.1 solo cambia el nodo 2: escucha hasta 10 s (antes 4 s) cada vez que despierta. Las demás placas pueden seguir con la 3.4.0; falta reinstalar la 3.4.1 en el nodo 2 (sección 18). |
-| 2 | Rango de la alarma de temperatura | 20 a 25 °C, porque las pruebas y la demo son a temperatura ambiente (no hay caja fría). El 2 a 8 °C de las vacunas solo se menciona como el caso real. |
+| 1 | Versión de la librería | ThermaGuard 3.4.2 es la oficial y la última. Es la que trae `ThermaGuard7.zip` (su `library.properties` dice `version=3.4.2`). La 3.4.1 solo cambió el nodo 2 (escucha hasta 10 s, antes 4 s) y la 3.4.2 solo cambia el nodo 5 (retoma por latido las alarmas que seguían activas). Los nodos 1, 3 y 4 pueden seguir con la 3.4.0; falta reinstalar la librería en los nodos 2 y 5 (sección 18). |
+| 2 | Rango de la alarma de temperatura | 20 a 25 °C, porque las pruebas y la demo son a temperatura ambiente (no hay caja fría). El 2 a 8 °C de las vacunas solo se menciona como el caso real. Desde el 2 de diciembre la alarma de los nodos sigue en 20 a 25 °C, pero el tablero y `/api/resumen` marcan fuera de rango arriba de 27 °C (856cffe). |
 | 3 | Alarmas sin red | Se queda el comportamiento de la 3.4: las alarmas se guardan en LittleFS y la telemetría y los estados solo en la cola de RAM. Se definió que no importa guardar lo que no es alarma. |
 | 4 | Sonidos del nodo 5 | Los de Toño (sección 6.9). |
 | 5 | Alimentación del nodo 5 | Un powerbank de 50,000 mAh conectado directo al micro-USB de la NodeMCU, sin regulador. El nodo 5 no manda `bat` (sección 5.7). |
-| 6 | Sketch del nodo 3 | El de Renato con el multiplexor corregido (sección 5.5), ya en el repo desde 949ff21. Reemplazó al de Toño del 1 de diciembre, que no manejaba el multiplexor. |
+| 6 | Sketch del nodo 3 | El definitivo será el que suba Renato a GitHub, y debe partir de 9425f5c para no perder el antirrebote de Toño. El que está hoy en `main` (9425f5c) todavía no es el final. El de Renato con el multiplexor corregido (949ff21) reemplazó al de Toño del 1 de diciembre, que no manejaba el multiplexor. |
 | 7 | Variables de los nodos 3 y 4 | El nodo 3 manda `luz` y `bat`; el nodo 4 manda `accel`, `inclinacion` y `bat`. Ninguno de los dos manda temperatura. Así lo hacen sus sketches (949ff21 y 8885aea). |
 | 8 | Nodo 2 | La versión de Toño, con el sensor ya definido: DHT11, y manda `temp`, `hum` y `bat`. |
 | 9 | Nodo 4 | La descripción técnica de Toño: se probó en placa el 1 de diciembre y el acelerómetro es un ADXL335 leído con un multiplexor SN74HC4852N (el modelo que trae el encabezado del código de Carlos). El código lo hizo Carlos, con algo de asesoría de Toño. |
@@ -92,13 +92,13 @@ Ruta local: los nodos sensores le hablan directo al nodo 5 por ESP-NOW en el can
 - `firmware/`: obsoleto. Era el firmware de referencia anterior; lo reemplazó la librería ThermaGuard.
 - `docs/`.
 - `pruebas/`: scripts para Windows (`correr_pruebas.ps1`, `prueba4_mqtt.ps1`, `publicar_prueba.ps1`) y Linux (`correr_pruebas.sh`).
-- `ThermaGuard6.zip`: la 3.4.1, subido por Toño el 1 de diciembre en la noche (c65da4a borra `ThermaGuard5.zip`, que era la 3.4.0 subida en 15210f6, y 7893933 sube el 6). Ese día también se borraron `ThermaGuard3.zip` (3.2.0, en a55b2ff) y un `ThermaGuard4.zip` que estuvo poco tiempo. El `ThermaGuard.zip` viejo (3.1.0) ya no está.
+- `ThermaGuard7.zip`: la 3.4.2, subido por Toño el 2 de diciembre a las 00:16 (224128d). Carlos borró `ThermaGuard6.zip` (la 3.4.1) en ae39582. Antes, c65da4a borró `ThermaGuard5.zip` (la 3.4.0, subida en 15210f6) y 7893933 subió el 6. Ese día también se borraron `ThermaGuard3.zip` (3.2.0, en a55b2ff) y un `ThermaGuard4.zip` que estuvo poco tiempo. El `ThermaGuard.zip` viejo (3.1.0) ya no está.
 - `DESPLIEGUE_SERVIDOR.md` y los scripts para iniciar los servicios.
 - `CONTEXTO.md` (este archivo), `CLAUDE.md` y `.claude/skills/contexto/`: el contexto compartido y la skill de Claude Code que lo sincroniza.
 
-**Carpeta `nodos/`** (desde el commit 74229f9): una carpeta por nodo (`nodo1_temperatura`, `nodo2_respaldo`, `nodo3_luz`, `nodo4_acelerometro`, `nodo5_actuadores`). Cada una tiene su `.ino` y un `config.example.h`; cada quien lo copia a `config.h`, que está en `.gitignore` y lleva la contraseña del Wi-Fi. `nodos/README.md` explica cómo instalar la librería, copiar el config y subir el código, con la nota del canal 6; en las líneas 13 y 17 todavía dice `ThermaGuard.zip` (debe decir `ThermaGuard6.zip`).
+**Carpeta `nodos/`** (desde el commit 74229f9): una carpeta por nodo (`nodo1_temperatura`, `nodo2_respaldo`, `nodo3_luz`, `nodo4_acelerometro`, `nodo5_actuadores`). Cada una tiene su `.ino` y un `config.example.h`; cada quien lo copia a `config.h`, que está en `.gitignore` y lleva la contraseña del Wi-Fi. `nodos/README.md` explica cómo instalar la librería, copiar el config y subir el código, con la nota del canal 6; en las líneas 13 y 17 todavía dice `ThermaGuard.zip` (debe decir `ThermaGuard7.zip`).
 
-**Compilación:** en 74229f9 los 5 nodos compilaban (con la 3.2, también con `BAT_CONECTADA 1` y `SIMULAR 1`). En el commit 20a9c2b (subido como Tonitosilva, "muestreo del acelerómetro") quedó en la línea 2 del nodo 4, fuera de un comentario, basura de un copiar y pegar que daba el error `stray '\302'`. Se quitó el 1 de diciembre (5803103 y b4bbe0b): el archivo ya empieza con un comentario limpio. Falta compilarlo con la 3.4 para confirmar.
+**Compilación:** en 74229f9 los 5 nodos compilaban (con la 3.2, también con `BAT_CONECTADA 1` y `SIMULAR 1`). En el commit 20a9c2b (subido como Tonitosilva, "muestreo del acelerómetro") quedó en la línea 2 del nodo 4, fuera de un comentario, basura de un copiar y pegar que daba el error `stray '\302'`. Se quitó el 1 de diciembre (5803103 y b4bbe0b): el archivo ya empieza con un comentario limpio. El nodo 4 ya corre con la 3.4 en la placa (prueba del 1 de diciembre).
 
 **Sketches en el repo** (decisiones 4, 6 y 9): ya están los de Toño del 1 de diciembre para los nodos 3 (143c3b7) y 5 (dc0204e, 4a0952f, 3858cfb, eac0acd y 71a0af7), y el de Carlos para el nodo 4 (b4bbe0b), todos sobre la librería 3.4. El del nodo 3 ya se reemplazó por el de Renato (949ff21, decisión 6), y Carlos actualizó el nodo 4 en 8885aea.
 
@@ -115,11 +115,16 @@ Ruta local: los nodos sensores le hablan directo al nodo 5 por ESP-NOW en el can
 - 1 de diciembre en la tarde: a55b2ff, fa98095, 4dda4b6 y 15210f6 (cambio a `ThermaGuard5.zip`); 143c3b7 (nodo 3 de Toño); dc0204e, 4a0952f, 3858cfb, eac0acd y 71a0af7 (nodo 5 de Toño); 5803103 y b4bbe0b (arreglo y ajustes del nodo 4, el último de Carlos).
 - 013645f y b801c55: `CONTEXTO.md`, `CLAUDE.md` y la skill `contexto`.
 - 21e5392: la API y el tablero pasan al rango de 20 a 25 °C.
+- 856cffe (2 de diciembre): la API y el tablero pasan a 20 a 27 °C; la alarma de los nodos sigue en 20 a 25 °C.
 - 8885aea: Carlos ajusta el nodo 4 (muestreo cada 15 ms, recalibración automática, Wi-Fi con baja potencia).
 - 949ff21: Renato sube el nodo 3 con el multiplexor.
 - e09d733: Renato ajusta los umbrales de luz del nodo 3.
 - c65da4a y 7893933: se cambia `ThermaGuard5.zip` (3.4.0) por `ThermaGuard6.zip` (3.4.1).
-- Pendiente: corregir el nombre del zip en `nodos/README.md` (debe ser `ThermaGuard6.zip`).
+- 8a8ea63: Toño ajusta el nodo 5 para las alarmas retomadas de la 3.4.2.
+- 9425f5c: Toño agrega un antirrebote al nodo 3 (200 ms para abrir y 1 s para cerrar).
+- 224128d y ae39582: se cambia `ThermaGuard6.zip` (3.4.1) por `ThermaGuard7.zip` (3.4.2).
+- 856cffe: el tablero y `/api/resumen` marcan fuera de rango con 20 a 27 °C.
+- Pendiente: corregir el nombre del zip en `nodos/README.md` (debe ser `ThermaGuard7.zip`).
 
 **Cuentas de GitHub:** se sube con la cuenta del Tec de Diego (diegocoa2007tec); después de subir, `gh` se regresa a su cuenta personal (diegocoa2007). Los compañeros usan sus cuentas del Tec y suben por pull request o directo a `main`.
 
@@ -131,7 +136,7 @@ Ruta local: los nodos sensores le hablan directo al nodo 5 por ESP-NOW en el can
 
 - NodeMCU 1.0 (ESP-12E, ESP8266), core esp8266 3.1.2, placa `esp8266:esp8266:nodemcuv2`. No se usa ESP32-CAM.
 - Wi-Fi Tec-IoT (2.4 GHz). Las MAC de las placas están registradas en la red.
-- Todas las placas llevan la librería ThermaGuard 3.4 (la 3.4.1, archivo `ThermaGuard6.zip`, solo cambia el nodo 2). Tienen que tenerla las cinco: si una se queda en una versión anterior a la 3.2, el nodo 5 da por terminadas sus alarmas en el siguiente latido.
+- Todas las placas llevan la librería ThermaGuard 3.4 (la última es la 3.4.2, archivo `ThermaGuard7.zip`; la 3.4.1 solo cambia el nodo 2 y la 3.4.2 solo el nodo 5). Tienen que tenerla las cinco: si una se queda en una versión anterior a la 3.2, el nodo 5 da por terminadas sus alarmas en el siguiente latido.
 - Alimentación: los nodos 1 a 4 con una celda 18650 y un regulador HT7333; el nodo 5 con un powerbank de 50,000 mAh por micro-USB (sección 13).
 - MAC del nodo 5: 24:D7:EB:FB:6A:2A. Va en `MAC_ACTUADORES` de los nodos 1 a 4. Ya hay estados `actuando:apertura` en la base, así que el nodo 5 sí recibe por ESP-NOW.
 - MAC del nodo 2: 08:3A:8D:D3:8E:3F. Va en `MAC_RESPALDO` del nodo 1. Los nodos 3 y 4 tienen `MAC_RESPALDO` en ceros.
@@ -180,7 +185,7 @@ Sketch de Renato (`nodo3_luz.ino`, 949ff21; decisión 6):
 - Selección del multiplexor: S0 en D7 (pata 10) y S1 en D6 (pata 9). Es lo último que se resolvió con Renato y manda sobre lo que se haya visto antes en la placa.
 - Canal 0 (S1 = 0, S0 = 0): la LDR. Canal 1 (S1 = 0, S0 = 1): el divisor de la batería, 10k y 10k (factor 2). Después de cambiar de canal descarta una lectura de A0, y al terminar de leer la batería regresa al canal 0.
 - LED local en D2.
-- Lee la luz cada 50 ms, promediando 8 muestras. Histéresis: 17 % para abrir y 16 % para cerrar. Manda `luz` = 1 cuando está abierto y 0 cuando está cerrado; el umbral se aplica en el nodo y nunca se manda el ADC crudo.
+- Lee la luz cada 50 ms, promediando 8 muestras. Umbrales de Renato (e09d733): abre con 9.1 % o más y cierra con menos de 9.0 %. Manda `luz` = 1 cuando está abierto y 0 cuando está cerrado; el umbral se aplica en el nodo y nunca se manda el ADC crudo.
 - Al abrir o cerrar pide una lectura inmediata, así que la alarma de apertura y su fin salen al instante.
 - Manda `bat`. Si la batería da menos de 2.2 V (switch apagado o solo USB) la reporta como NAN y la librería no la manda.
 - El de Toño del 1 de diciembre leía A0 directo, sin manejar el multiplexor, y con esta placa no servía.
@@ -210,6 +215,7 @@ Sketch de Toño del 1 de diciembre (`nodo5_actuadores.ino` y su `config.h`):
 - Recibe latidos y alarmas por ESP-NOW sin registrar peers e identifica al emisor por `origen`. Imprime su MAC por Serial al arrancar. No se suscribe a MQTT y no repite una alarma con el mismo `contador`.
 - Si un nodo del 1 al 4 pasa 3 × intervalo + 5 s (35 s) sin mandar latidos, publica la alarma `sin_comunicacion` una vez por cada pérdida, con el número del nodo perdido en `valor` y los segundos de espera en `umbral`.
 - Al sonar publica el estado `actuando:<tipo>` e imprime en el Serial `ALERTA <tipo> (nodo N, valor X)`.
+- Desde la 3.4.2 (8a8ea63): si el nodo 5 se reinicia (por ejemplo, por una caída de voltaje al sonar) pierde qué alarmas estaban sonando, y el latido del sensor se las regresa: `actuar()` llega con `valor` = NAN. La apertura y la orientación vuelven a sonar; la temperatura no, porque es un aviso de 5 s que ya sonó al empezar. Al arrancar imprime `[INIT] Motivo del ultimo reinicio`: si dice "Power On" o "External System" sin que nadie haya desconectado la placa, fue una caída de voltaje.
 - Usa `nodo.alTerminar(fin)` para dejar de sonar cuando la alarma termina (o cuando el nodo pierde comunicación) y `nodo.sinActuar(...)` para impacto, batería y `sin_comunicacion` (se registran pero no suenan ni publican `actuando`).
 - La placa del nodo 5 es una NodeMCU de otra versión: necesitó driver USB CH340 o CP210x para que apareciera su puerto COM.
 - Alimentación: un powerbank de 50,000 mAh conectado directo al micro-USB de la NodeMCU, sin regulador (decisión 5).
@@ -217,11 +223,11 @@ Sketch de Toño del 1 de diciembre (`nodo5_actuadores.ino` y su `config.h`):
 
 Los sonidos están en la sección 6.9.
 
-## 6. Librería ThermaGuard 3.4.1
+## 6. Librería ThermaGuard 3.4.2
 
 ### 6.1 Instalación y requisitos
 
-- El archivo es `ThermaGuard6.zip`. Por dentro trae la carpeta `ThermaGuard/` con la versión 3.4.1 (el 6 es solo el nombre del archivo).
+- El archivo es `ThermaGuard7.zip`. Por dentro trae la carpeta `ThermaGuard/` con la versión 3.4.2 (el 7 es solo el nombre del archivo).
 - Para instalarla o actualizarla en una compu: borrar la carpeta `ThermaGuard` de `Documentos/Arduino/libraries` y volver a agregar el zip con Sketch > Include Library > Add .ZIP Library. Los sketches no se tocan.
 - Librerías adicionales: MQTT de Joel Gaehwiler (256dpi), DHT sensor library de Adafruit y Adafruit Unified Sensor (las dos de Adafruit para los nodos con DHT11).
 - Ya vienen en el core: ESP8266WiFi, espnow, user_interface, LittleFS y time.
@@ -245,6 +251,7 @@ Los sonidos están en la sección 6.9.
 - **3.3:** el rango de la alarma de temperatura pasa a 20 a 25 °C (`TG_TEMP_ALARMA_MIN` y `TG_TEMP_ALARMA_MAX` en `tg_contrato.h`; cada nodo con temperatura lo toma al recompilar) y aparece `nodo.sinActuar(tipo)`. La temperatura simulada pasa a 20.5 a 24.5 °C.
 - **3.4:** sin red, las alarmas se guardan en LittleFS (hasta 200). Antes de la 3.4 en LittleFS solo estaban `seq` y `aseq`. Agrega el estado `dormido` antes de un deep sleep.
 - **3.4.1 (1 de diciembre):** el nodo 2 escucha hasta 10 s (antes 4 s) cada vez que despierta; se corta en cuanto llega el latido.
+- **3.4.2 (2 de diciembre):** si un latido trae una alarma activa que el nodo 5 no tenía (porque se reinició o se perdió el mensaje de alarma), el nodo 5 la retoma: llama `actuar(tipo, origen, NAN)` y publica `actuando:<tipo>`. Solo cambia `tg_actuadores`, así que basta reinstalarla en el nodo 5.
 
 ### 6.4 MQTT y operación sin red
 
@@ -453,7 +460,7 @@ Last Will (sin timestamp, QoS 1, sin retain): `{"nodo_id":1,"estado":"desconexio
 - GET `/api/series`: mínimo, máximo, promedio y número de lecturas por minuto o por hora.
 - GET `/api/estados`: bitácora de estados, hasta 500 filas.
 - GET `/api/alarmas`: alarmas con filtros por hora, tipo y nodo, hasta 500 filas.
-- GET `/api/resumen`: nodos en línea, lecturas fuera de rango de temperatura y alarmas de las últimas 24 h. Cuenta las lecturas fuera de 20 a 25 °C (`TEMP_MIN, TEMP_MAX = 20.0, 25.0` en `api/app/rutas/dashboard.py`). Ya está en el código; falta subirlo al servidor (sección 18).
+- GET `/api/resumen`: nodos en línea, lecturas fuera de rango de temperatura y alarmas de las últimas 24 h. Cuenta las lecturas fuera de 20 a 27 °C (`TEMP_MIN, TEMP_MAX = 20.0, 27.0` en `api/app/rutas/dashboard.py`). Ya está en el código; falta subirlo al servidor (sección 18).
 
 **Otros detalles:**
 - La API guarda los estados `respaldo_activo:*`, pero deja un WARNING en el log porque no están en su lista de estados conocidos.
@@ -514,7 +521,7 @@ Last Will (sin timestamp, QoS 1, sin retain): `{"nodo_id":1,"estado":"desconexio
 - Actualización: Resumen y Alarmas cada 15 s; `/api/health` cada 30 s. No consulta mientras la pestaña está oculta. Si una consulta falla, sigue mostrando los últimos datos buenos con un aviso.
 - No controla actuadores: los actuadores se disparan desde los nodos por ESP-NOW. En el reporte se explica como decisión de diseño.
 - Pruebas con Vitest.
-- El tablero usa el rango de 20 a 25 °C (`TEMPERATURA` en `dashboard/src/utils/umbrales.js`): lo dibuja como franja en las gráficas de temperatura y lo usa para marcar lecturas fuera de rango. Todos los textos que muestran el rango salen de `RANGO_TEMP` en ese mismo archivo, así que se cambia en un solo lugar. Ya está en el código; falta desplegarlo en Vercel.
+- El tablero usa el rango de 20 a 27 °C (`TEMPERATURA` en `dashboard/src/utils/umbrales.js`): lo dibuja como franja en las gráficas de temperatura y lo usa para marcar lecturas fuera de rango. Todos los textos que muestran el rango salen de `RANGO_TEMP` en ese mismo archivo, así que se cambia en un solo lugar. Este rango es solo del tablero y de `/api/resumen` (856cffe); la alarma de los nodos sigue en 20 a 25 °C (decisión 2). Ya está en el código; falta desplegarlo en Vercel.
 
 ## 13. Alimentación, energía y material
 
@@ -645,7 +652,7 @@ Estado al 1 de diciembre en la noche. "Lleno" quiere decir que ya tiene texto; "
 
 | Sección | Estado | Qué debe llevar o qué falta |
 | --- | --- | --- |
-| 3.1 Aspectos comunes a los nodos | Vacío | NodeMCU 1.0, alimentación común, librería ThermaGuard 3.4.1 |
+| 3.1 Aspectos comunes a los nodos | Vacío | NodeMCU 1.0, alimentación común, librería ThermaGuard 3.4.2 |
 | 3.2 Nodo 1: temperatura | Vacío | Tablas 3 y 4, Figuras 2 a 4 |
 | 3.3 Nodo 2: temperatura respaldo | Vacío | Tablas 5 y 6, Figuras 5 a 7; explicar deep sleep (D0 a RST), despertar antes del latido y condiciones del relevo |
 | 3.4 Nodo 3: luz | Vacío | Tablas 7 y 8, Figuras 8 a 10; umbral de luz e histéresis en el nodo |
@@ -779,7 +786,7 @@ El video dura de 6 a 8 minutos y participan los cinco. Contenido mínimo: presen
 
 ## 18. Pendientes y cosas por confirmar
 
-Ya se resolvieron y no van aquí: la alimentación del nodo 5 (powerbank), la versión de la librería (3.4.1 en `ThermaGuard6.zip`), los client IDs (revisados contra el código), el estado `dormido` (está desde la 3.4), la autoría del nodo 4 (Carlos), los reguladores (4, uno por nodo del 1 al 4), los profesores en la portada (ya están), el modelo del LDR (GL5516), cómo se conectan los LEDs y los buzzers del nodo 5, el umbral de batería baja (3.30 V, el que ya tiene la librería), `ThermaGuard6.zip` en el repo, los sketches de los nodos 3, 4 y 5 en `nodos/`, la basura del nodo 4 (ya se quitó), `leerBateria` del nodo 5 (regresa NAN), el rango de temperatura de la API y el tablero (ya es de 20 a 25 °C en el repo, 21e5392) y el multiplexor del nodo 4 (SN74HC4852N).
+Ya se resolvieron y no van aquí: la alimentación del nodo 5 (powerbank), la versión de la librería (3.4.2 en `ThermaGuard7.zip`), los client IDs (revisados contra el código), el estado `dormido` (está desde la 3.4), la autoría del nodo 4 (Carlos), los reguladores (4, uno por nodo del 1 al 4), los profesores en la portada (ya están), el modelo del LDR (GL5516), cómo se conectan los LEDs y los buzzers del nodo 5, el umbral de batería baja (3.30 V, el que ya tiene la librería), `ThermaGuard7.zip` en el repo, los sketches de los nodos 3, 4 y 5 en `nodos/`, la basura del nodo 4 (ya se quitó), `leerBateria` del nodo 5 (regresa NAN), el rango de temperatura de la API y el tablero (ya es de 20 a 27 °C en el repo, 856cffe) y el multiplexor del nodo 4 (SN74HC4852N).
 
 ### Por confirmar
 
@@ -791,12 +798,12 @@ Ya se resolvieron y no van aquí: la alimentación del nodo 5 (powerbank), la ve
 
 ### Código y repo
 
-- Corregir el nombre del zip en las líneas 13 y 17 de `nodos/README.md`: dicen `ThermaGuard.zip` y debe ser `ThermaGuard6.zip`.
-- Reinstalar la librería 3.4.1 (`ThermaGuard6.zip`) en la placa del nodo 2. Los demás nodos no cambian con la 3.4.1.
-- Compilar los 5 nodos con la 3.4 para confirmar que el nodo 4 ya compila sin la basura.
-- El rango de 20 a 25 °C ya está en el código de la API (`TEMP_MIN` y `TEMP_MAX` en `api/app/rutas/dashboard.py`) y del tablero (`TEMPERATURA` en `dashboard/src/utils/umbrales.js`). Falta actualizar la API en el servidor (de paso queda la versión que acepta `dormido`) y desplegar el tablero en Vercel.
+- Corregir el nombre del zip en las líneas 13 y 17 de `nodos/README.md`: dicen `ThermaGuard.zip` y debe ser `ThermaGuard7.zip`.
+- Reinstalar la librería 3.4.2 (`ThermaGuard7.zip`) en las placas de los nodos 2 y 5 y volver a cargarles su sketch. Los nodos 1, 3 y 4 no cambian.
+- Renato sube la versión final del sketch del nodo 3, partiendo de 9425f5c (antirrebote de Toño: 200 ms para abrir y 1 s para cerrar). Cuando esté, se actualiza la sección 5.5 con sus pines, umbrales y variables.
+- El rango de 20 a 27 °C ya está en el código de la API (`TEMP_MIN` y `TEMP_MAX` en `api/app/rutas/dashboard.py`) y del tablero (`TEMPERATURA` en `dashboard/src/utils/umbrales.js`). Falta actualizar la API en el servidor (de paso queda la versión que acepta `dormido`) y desplegar el tablero en Vercel.
 - Opcional: agregar `respaldo_activo:*` a la lista de estados de la API para quitar el WARNING.
-- Actualizar el PDF del contrato (sigue en v3.1) a lo que ya hace la librería (3.2 a 3.4.1), o anexar el contrato 3.4.
+- Actualizar el PDF del contrato (sigue en v3.1) a lo que ya hace la librería (3.2 a 3.4.2), o anexar el contrato 3.4.
 - Decidir qué hacer con las líneas "Co-Authored-By: Claude" de los commits antes de darles acceso a los profesores (los commits del contexto del 1 de diciembre, 013645f y b801c55, también las traen), crear el tag de entrega y dar acceso de lectura a los profesores.
 
 ### Servidor y base
@@ -809,14 +816,13 @@ Ya se resolvieron y no van aquí: la alimentación del nodo 5 (powerbank), la ve
 - Prueba del relevo: sacar de `estados_nodo` la hora del `respaldo_activo:sin_latido` que ya está en la base, o repetirla (apagar el nodo 1 y comprobar que el nodo 2 toma el control y que suena el nodo 5). Va en las secciones 4.9, 8.3 y 8.5.
 - Prueba de `sin_comunicacion` apagando el nodo 3 o el 4 (ya hay alarmas en la base; falta documentarla).
 - Probar las alarmas de temperatura con el rango 20 a 25 °C.
-- Probar en placa los nodos 3 y 5 con la 3.4 (los sonidos, la apertura al instante y el fin de alarma).
-- Probar el nodo 3 con el sketch de Renato: que la caja se detecte siempre, que el LED (está como a 1 cm de la LDR) no la haga marcar abierta y calibrar `bat` con multímetro.
+- Probado el 1 de diciembre: al voltear la caja suenan los actuadores del nodo 5 y el tablero muestra la alarma; al abrir la caja el tablero muestra la apertura. Falta probar que la alarma de apertura se apague al cerrar (el LED está a 1 cm de la LDR y la histéresis es de 0.1 %), calibrar `bat` del nodo 3 con multímetro y sacar capturas para el reporte.
 - Medir la corriente de cada nodo y hacer la prueba de descarga para la sección 7.6.
 - Llenar la matriz de pruebas (Tabla 22).
 
 ### Documento "Entregable 4"
 
-- Corregir 4.2 (frase del prefijo), la Tabla 13 de 4.3 (rango), 4.8 (librería 3.4 y resultados reales) y la fila de `/api/resumen` de la Tabla 14 (la API ya cuenta con 20 a 25 °C desde 21e5392).
+- Corregir 4.2 (frase del prefijo), la Tabla 13 de 4.3 (rango), 4.8 (librería 3.4 y resultados reales) y la fila de `/api/resumen` de la Tabla 14 (la API ya cuenta con 20 a 27 °C desde 856cffe).
 - Llenar las secciones vacías de la sección 15.2 de este contexto y las tablas vacías: 1, 2, 3 a 12, 15, 17, 18 y 19 a 23.
 - Producir los diagramas de Fritzing y sus `.fzz`, las fotos de cada nodo, los diagramas de estados, el diagrama de arquitectura y el de secuencia, y las capturas con datos reales.
 - Completar 11.3 con el enlace al tablero, los `.fzz`, las instrucciones y el acceso de los profesores.

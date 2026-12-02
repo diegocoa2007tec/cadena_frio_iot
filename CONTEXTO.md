@@ -32,6 +32,7 @@ Por decisión del equipo, nada del proyecto se trata como secreto: el TOPIC_PREF
 | 20 | Conexión de los actuadores | Los 3 LEDs de alta potencia van del pin D6 directo a GND: los alimenta el D6. Los 4 buzzers toman el positivo del pin VU de la placa (5 V del USB, desde el 2 de diciembre; antes de los 3.3 V) y sus 4 negativos van al colector del 2N2222A. |
 | 21 | Sensor del nodo 3 | LDR GL5516. |
 | 22 | Umbral de batería baja | 3.30 V, definitivo. Es el valor que ya tiene la librería, así que no hay que cambiar código. |
+| 23 | Qué suena en el nodo 5 (2 de diciembre) | Solo la apertura y la orientación, las dos con el mismo patrón: 0.5 s encendido y 0.5 s apagado, mientras dure la condición; los LEDs igual. La temperatura ya no suena: queda solo como alarma en el tablero, igual que impacto, batería y `sin_comunicacion`. Qué alarma fue se sigue distinguiendo en el tablero y en el Serial (sección 6.9). |
 
 ## 1. Datos generales
 
@@ -123,6 +124,7 @@ Ruta local: los nodos sensores le hablan directo al nodo 5 por ESP-NOW en el can
 - 8a8ea63: Toño ajusta el nodo 5 para las alarmas retomadas de la 3.4.2.
 - 9425f5c: Toño agrega un antirrebote al nodo 3 (200 ms para abrir y 1 s para cerrar).
 - 224128d y ae39582: se cambia `ThermaGuard6.zip` (3.4.1) por `ThermaGuard7.zip` (3.4.2).
+- b851435 y fdea4bf (Toño, 2 de diciembre): el nodo 5 suena igual para apertura y orientación y ya no suena con la temperatura (decisión 23).
 - Pendiente: corregir el nombre del zip en `nodos/README.md` (debe ser `ThermaGuard7.zip`).
 
 **Cuentas de GitHub:** se sube con la cuenta del Tec de Diego (diegocoa2007tec); después de subir, `gh` se regresa a su cuenta personal (diegocoa2007). Los compañeros usan sus cuentas del Tec y suben por pull request o directo a `main`.
@@ -217,9 +219,9 @@ Sketch de Toño del 1 de diciembre (`nodo5_actuadores.ino` y su `config.h`):
 - Recibe latidos y alarmas por ESP-NOW sin registrar peers e identifica al emisor por `origen`. Imprime su MAC por Serial al arrancar. No se suscribe a MQTT y no repite una alarma con el mismo `contador`.
 - Si un nodo del 1 al 4 pasa 3 × intervalo + 5 s (35 s) sin mandar latidos, publica la alarma `sin_comunicacion` una vez por cada pérdida, con el número del nodo perdido en `valor` y los segundos de espera en `umbral`.
 - Al sonar publica el estado `actuando:<tipo>` e imprime en el Serial `ALERTA <tipo> (nodo N, valor X)`.
-- Alarmas retomadas (8a8ea63, con la librería 3.4.2): si el nodo 5 se reinicia, el siguiente latido le avisa qué alarmas siguen activas y `actuar()` llega con `valor` en NAN. La apertura y la orientación vuelven a sonar; la temperatura no, porque es un aviso de 5 s que ya sonó cuando empezó y, si el reinicio fue por voltaje, repetirlo en cada arranque podría ciclarlo.
+- Alarmas retomadas (8a8ea63, con la librería 3.4.2): si el nodo 5 se reinicia, el siguiente latido le avisa qué alarmas siguen activas y `actuar()` llega con `valor` en NAN. La apertura y la orientación vuelven a sonar. La temperatura ya no suena (decisión 23), así que tampoco se retoma.
 - Al arrancar imprime `[INIT] Motivo del ultimo reinicio: ...` (`ESP.getResetReason()`).
-- Usa `nodo.alTerminar(fin)` para dejar de sonar cuando la alarma termina (o cuando el nodo pierde comunicación) y `nodo.sinActuar(...)` para impacto, batería y `sin_comunicacion` (se registran pero no suenan ni publican `actuando`).
+- Usa `nodo.alTerminar(fin)` para dejar de sonar cuando la alarma termina (o cuando el nodo pierde comunicación) y `nodo.sinActuar(...)` para temperatura, impacto, batería y `sin_comunicacion` (se registran pero no suenan ni publican `actuando`). La temperatura entró a `sinActuar` el 2 de diciembre (decisión 23).
 - La placa del nodo 5 es una NodeMCU de otra versión: necesitó driver USB CH340 o CP210x para que apareciera su puerto COM.
 - Alimentación: un powerbank de 50,000 mAh conectado directo al micro-USB de la NodeMCU, sin regulador (decisión 5).
 - No manda `bat`: no hay celda que medir por A0. La librería tampoco lo dejaría pasar, porque descarta cualquier lectura de batería fuera de 2.5 a 4.3 V (y si no se le da función `leerBateria`, no manda nada). Por eso el nodo 5 no tiene mediciones en la base; solo publica estados y alarmas.
@@ -263,7 +265,7 @@ Los sonidos están en la sección 6.9.
 - **3.3:** el rango de la alarma de temperatura pasa a 20 a 25 °C (`TG_TEMP_ALARMA_MIN` y `TG_TEMP_ALARMA_MAX` en `tg_contrato.h`; cada nodo con temperatura lo toma al recompilar) y aparece `nodo.sinActuar(tipo)`. La temperatura simulada pasa a 20.5 a 24.5 °C.
 - **3.4:** sin red, las alarmas se guardan en LittleFS (hasta 200). Antes de la 3.4 en LittleFS solo estaban `seq` y `aseq`. Agrega el estado `dormido` antes de un deep sleep.
 - **3.4.1 (1 de diciembre):** el nodo 2 escucha hasta 10 s (antes 4 s) cada vez que despierta; se corta en cuanto llega el latido.
-- **3.4.2 (2 de diciembre):** solo cambia `tg_actuadores` (nodo 5). Si un latido trae una alarma activa que el nodo 5 no tenía (se reinició o se perdió el mensaje de alarma), la retoma: llama `actuar(tipo, origen, NAN)` y publica `actuando:<tipo>`, también con la temperatura aunque el sketch no la haga sonar. Sin compilar todavía cuando se subió.
+- **3.4.2 (2 de diciembre):** solo cambia `tg_actuadores` (nodo 5). Si un latido trae una alarma activa que el nodo 5 no tenía (se reinició o se perdió el mensaje de alarma), la retoma: llama `actuar(tipo, origen, NAN)` y publica `actuando:<tipo>`. Los tipos en `sinActuar` (desde el 2 de diciembre también la temperatura) solo quedan en el log. Sin compilar todavía cuando se subió.
 
 ### 6.4 MQTT y operación sin red
 
@@ -326,14 +328,14 @@ Solo suenan las alarmas de cosas físicas que alguien puede corregir en el conte
 
 | Alarma | Sonido |
 | --- | --- |
-| temperatura | 5 s seguidos (`DURACION_MS 5000`) |
-| apertura | 2 s encendido y 0.5 s apagado, hasta que se cierre |
-| orientacion | 0.5 s encendido y 0.5 s apagado, hasta que se enderece |
+| apertura | 0.5 s encendido y 0.5 s apagado, hasta que se cierre |
+| orientacion | 0.5 s encendido y 0.5 s apagado (el mismo patrón), hasta que se enderece |
+| temperatura | Sin sonido (`sinActuar`, decisión 23); solo MQTT y tablero |
 | impacto | Sin sonido (`sinActuar`); solo MQTT y tablero |
 | bateria | Sin sonido |
 | sin_comunicacion | Sin sonido |
 
-Si coinciden varias, primero va la temperatura, luego la apertura y luego la orientación. Al cambiar de un sonido a otro hay una pausa para que se distinga. Los LEDs siguen el mismo patrón que los buzzers.
+Desde el 2 de diciembre (decisión 23) la apertura y la orientación suenan igual; antes la apertura era 2 s encendido y 0.5 s apagado, y la temperatura sonaba 5 s seguidos (`DURACION_MS`, que ya no existe en el sketch). Cuál de las dos fue se ve en el tablero (la alarma la publica el nodo 3 o el 4, y la bitácora dice `actuando:apertura` o `actuando:orientacion`) y en el Serial del nodo 5 (`>>> SUENA: APERTURA...` u `ORIENTACION...`). Si las dos están activas y una termina, los pulsos siguen sin cortarse. Los LEDs siguen el mismo patrón que los buzzers. Sigue todo instantáneo.
 
 ## 7. Contrato de comunicación MQTT
 
@@ -771,7 +773,7 @@ El video dura de 6 a 8 minutos y participan los cinco. Contenido mínimo: presen
 | Base de datos | SQLite en la Etapa 1, PostgreSQL en el modelo de la Etapa 2 | MySQL 8.0 en el servidor del Tec |
 | Ruta a la base | Backend con API | Igual: solo la API toca MySQL |
 | Sensores | DHT22, MPU6050, reed y LDR, HC-SR04P, PIR AM312 | DHT11 (nodos 1 y 2), LDR GL5516 (nodo 3), ADXL335 con SN74HC4852N (nodo 4); salieron el ultrasónico, el PIR y el reed |
-| Actuadores | Ventilador (nodo 1), buzzer y LED (nodo 3), LED por nodo | Nodo 5 dedicado: 4 buzzers de 5 V y 3 LEDs de alta potencia, disparados solo por ESP-NOW; suenan temperatura, apertura y orientación. El motor de vibración se descartó |
+| Actuadores | Ventilador (nodo 1), buzzer y LED (nodo 3), LED por nodo | Nodo 5 dedicado: 4 buzzers de 5 V y 3 LEDs de alta potencia, disparados solo por ESP-NOW; suenan solo apertura y orientación, con el mismo patrón (decisión 23). El motor de vibración se descartó |
 | Rango de temperatura | 2 a 8 °C (vacunas) | 20 a 25 °C en la demo, porque no hay caja fría |
 | Detección de golpes | Interrupción del MPU6050 | Muestreo continuo del ADXL335 (pico entre lecturas) |
 | Bajo consumo | Deep sleep (nodos 1 y 4), light sleep (2, 3 y 5), lectura cada 60 s, envío cada 5 min | Nodo 1 siempre despierto, nodo 2 en deep sleep como respaldo, nodos 3 a 5 despiertos, intervalo de 10 s |
@@ -814,12 +816,12 @@ Ya se resolvieron y no van aquí: la alimentación del nodo 5 (powerbank), la ve
 - Corregir el nombre del zip en las líneas 13 y 17 de `nodos/README.md`: dicen `ThermaGuard.zip` y debe ser `ThermaGuard7.zip`.
 - Reinstalar la librería 3.4.2 (`ThermaGuard7.zip`) en las placas de los nodos 2 y 5 y volver a cargarles su sketch. Los nodos 1, 3 y 4 no cambian.
 - Renato sube la versión final del sketch del nodo 3, partiendo de 9425f5c (antirrebote de Toño: 200 ms para abrir y 1 s para cerrar). Cuando esté, se compila, se sube a la placa y se actualiza la sección 5.5 con sus pines, umbrales y variables.
-- Subir a la placa el sketch nuevo del nodo 5 (8a8ea63). Compilarlo primero: se escribió sin compilar.
+- Subir a la placa el sketch del nodo 5 que ya está en main (b851435 y fdea4bf, 2 de diciembre: alarmas retomadas de 8a8ea63 y decisión 23, con la temperatura en `sinActuar`, `PULSO_ON_MS` y `PULSO_OFF_MS` de 500 ms y sin `DURACION_MS`). Compilarlo primero: se escribió sin compilar.
 - Reinicios del nodo 5 (los buzzers ya están en VU y se sigue reiniciando). En este orden:
   1. Con el sketch nuevo, ver en el Monitor Serie el motivo del reinicio. "Power On" o "External System" sin desconectarlo es voltaje; "Hardware Watchdog", "Software Watchdog" o "Exception" es software.
   2. Si es voltaje: un diodo (1N4007 o 1N4148) en paralelo con los buzzers, con el cátodo a los 5 V y el ánodo al colector del 2N2222A, para el pico de la bobina al apagarlos; y un capacitor de 470 a 1000 µF entre VU y GND cerca de los buzzers.
   3. Si sigue: probar con el nodo 5 conectado a la laptop en lugar del powerbank, para descartar el cable o el powerbank.
-  4. Prueba opcional: patrón de apertura de 1 s encendido y 1 s apagado (`APERTURA_ON_MS` y `APERTURA_OFF_MS`). Si deja de reiniciarse, confirma que es energía, pero es un parche: la temperatura sigue sonando 5 s seguidos.
+  4. Con la decisión 23 la apertura ya suena 0.5 s encendido y 0.5 s apagado y la temperatura ya no suena, así que el nodo 5 exige menos energía. Si con eso deja de reiniciarse, confirma que era energía.
 - LEDs del nodo 5 (opcional): no son los que tiran la placa. Pasarlos a un transistor desde 5 V, con una resistencia por LED (unos 100 Ω para un LED blanco a 20 mA), solo serviría para que brillen más y no forzar el pin. Si se quedan como están, el reporte justifica que van sin resistencia y con unos 12 mA (Tabla 11).
 - El rango de 20 a 27 °C ya está en el código de la API (`TEMP_MIN` y `TEMP_MAX` en `api/app/rutas/dashboard.py`) y del tablero (`TEMPERATURA` en `dashboard/src/utils/umbrales.js`). Falta actualizar la API en el servidor (de paso queda la versión que acepta `dormido`) y desplegar el tablero en Vercel.
 - Opcional: agregar `respaldo_activo:*` a la lista de estados de la API para quitar el WARNING.

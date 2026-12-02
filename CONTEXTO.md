@@ -15,8 +15,8 @@ Por decisión del equipo, nada del proyecto se trata como secreto: el TOPIC_PREF
 | 3 | Alarmas sin red | Se queda el comportamiento de la 3.4: las alarmas se guardan en LittleFS y la telemetría y los estados solo en la cola de RAM. Se definió que no importa guardar lo que no es alarma. |
 | 4 | Sonidos del nodo 5 | Los de Toño (sección 6.9). |
 | 5 | Alimentación del nodo 5 | Un powerbank de 50,000 mAh conectado directo al micro-USB de la NodeMCU, sin regulador. El nodo 5 no manda `bat` (sección 5.7). |
-| 6 | Sketch del nodo 3 | El de Toño del 1 de diciembre. |
-| 7 | Variables de los nodos 3 y 4 | Las de Diego: el nodo 3 solo manda `luz` y el nodo 4 manda `accel` e `inclinacion`. Ninguno de los dos manda temperatura. |
+| 6 | Sketch del nodo 3 | El de Renato con el multiplexor corregido (sección 5.5), ya en el repo desde 949ff21. Reemplazó al de Toño del 1 de diciembre, que no manejaba el multiplexor. |
+| 7 | Variables de los nodos 3 y 4 | El nodo 3 manda `luz` y `bat`; el nodo 4 manda `accel`, `inclinacion` y `bat`. Ninguno de los dos manda temperatura. Así lo hacen sus sketches (949ff21 y 8885aea). |
 | 8 | Nodo 2 | La versión de Toño, con el sensor ya definido: DHT11, y manda `temp`, `hum` y `bat`. |
 | 9 | Nodo 4 | La descripción técnica de Toño: se probó en placa el 1 de diciembre y el acelerómetro es un ADXL335 leído con un multiplexor SN74HC4852N (el modelo que trae el encabezado del código de Carlos). El código lo hizo Carlos, con algo de asesoría de Toño. |
 | 10 | Autoría | La de Toño: la librería ThermaGuard y el contrato de comunicación son de Toño. El nodo 4 es de Carlos (decisión 9). |
@@ -100,7 +100,7 @@ Ruta local: los nodos sensores le hablan directo al nodo 5 por ESP-NOW en el can
 
 **Compilación:** en 74229f9 los 5 nodos compilaban (con la 3.2, también con `BAT_CONECTADA 1` y `SIMULAR 1`). En el commit 20a9c2b (subido como Tonitosilva, "muestreo del acelerómetro") quedó en la línea 2 del nodo 4, fuera de un comentario, basura de un copiar y pegar que daba el error `stray '\302'`. Se quitó el 1 de diciembre (5803103 y b4bbe0b): el archivo ya empieza con un comentario limpio. Falta compilarlo con la 3.4 para confirmar.
 
-**Sketches en el repo** (decisiones 4, 6 y 9): ya están los de Toño del 1 de diciembre para los nodos 3 (143c3b7) y 5 (dc0204e, 4a0952f, 3858cfb, eac0acd y 71a0af7), y el de Carlos para el nodo 4 (b4bbe0b), todos sobre la librería 3.4.
+**Sketches en el repo** (decisiones 4, 6 y 9): ya están los de Toño del 1 de diciembre para los nodos 3 (143c3b7) y 5 (dc0204e, 4a0952f, 3858cfb, eac0acd y 71a0af7), y el de Carlos para el nodo 4 (b4bbe0b), todos sobre la librería 3.4. El del nodo 3 ya se reemplazó por el de Renato (949ff21, decisión 6), y Carlos actualizó el nodo 4 en 8885aea.
 
 **Historial de commits:**
 - 1a87eec: merge del PR #1 (Asaf_nodos).
@@ -115,6 +115,8 @@ Ruta local: los nodos sensores le hablan directo al nodo 5 por ESP-NOW en el can
 - 1 de diciembre en la tarde: a55b2ff, fa98095, 4dda4b6 y 15210f6 (cambio a `ThermaGuard5.zip`); 143c3b7 (nodo 3 de Toño); dc0204e, 4a0952f, 3858cfb, eac0acd y 71a0af7 (nodo 5 de Toño); 5803103 y b4bbe0b (arreglo y ajustes del nodo 4, el último de Carlos).
 - 013645f y b801c55: `CONTEXTO.md`, `CLAUDE.md` y la skill `contexto`.
 - 21e5392: la API y el tablero pasan al rango de 20 a 25 °C.
+- 8885aea: Carlos ajusta el nodo 4 (muestreo cada 15 ms, recalibración automática, Wi-Fi con baja potencia).
+- 949ff21: Renato sube el nodo 3 con el multiplexor.
 - Pendiente: corregir el nombre del zip en `nodos/README.md`.
 
 **Cuentas de GitHub:** se sube con la cuenta del Tec de Diego (diegocoa2007tec); después de subir, `gh` se regresa a su cuenta personal (diegocoa2007). Los compañeros usan sus cuentas del Tec y suben por pull request o directo a `main`.
@@ -139,11 +141,11 @@ Ruta local: los nodos sensores le hablan directo al nodo 5 por ESP-NOW en el can
 | --- | --- | --- | --- | --- | --- |
 | 1 | Temperatura | Siempre despierto | DHT11 | `temp`, `hum`, `bat` | temperatura, bateria |
 | 2 | Temperatura respaldo | Deep sleep; releva al nodo 1 | DHT11 en D5 | `temp`, `hum`, `bat` (solo cuando toma el control) | temperatura, bateria |
-| 3 | Luz (apertura) | Siempre despierto | LDR GL5516 en A0 | `luz` | apertura |
-| 4 | Acelerómetro | Siempre despierto | ADXL335 con multiplexor SN74HC4852N | `accel`, `inclinacion` | impacto, orientacion |
+| 3 | Luz (apertura) | Siempre despierto | LDR GL5516 con multiplexor SN74HC4852N | `luz`, `bat` | apertura, bateria |
+| 4 | Acelerómetro | Siempre despierto | ADXL335 con multiplexor SN74HC4852N | `accel`, `inclinacion`, `bat` | impacto, orientacion, bateria |
 | 5 | Actuadores | Siempre despierto | Ninguno (powerbank por micro-USB) | Ninguna; no manda `bat` | sin_comunicacion |
 
-La alarma `bateria` solo la puede generar un nodo que lea su batería, así que el nodo 5 nunca la genera. Que los nodos 1, 2 y 4 lean su batería real es un pendiente (sección 18).
+La alarma `bateria` solo la puede generar un nodo que lea su batería, así que el nodo 5 nunca la genera. Que los nodos 1 a 4 lean su batería real es un pendiente (sección 18).
 
 ### 5.3 Nodo 1: temperatura
 
@@ -165,25 +167,34 @@ La alarma `bateria` solo la puede generar un nodo que lea su batería, así que 
 
 ### 5.5 Nodo 3: luz
 
-Sketch de Toño del 1 de diciembre (`nodo3_luz.ino`):
-- LDR GL5516 en A0 y LED en D1.
-- Lee la luz cada 50 ms, promediando 8 muestras. El código original leía A0 en cada vuelta del `loop()`, miles de veces por segundo, lo que en el ESP8266 puede tumbar el Wi-Fi.
-- Histéresis: 17 % para abrir y 16 % para cerrar (igual que el código original). Manda `luz` = 1 cuando está abierto y 0 cuando está cerrado; el umbral se aplica en el nodo y nunca se manda el ADC crudo.
-- Al abrir o cerrar llama `medirAhora()`, así que la alarma de apertura y su fin salen al instante.
-- No manda temperatura ni batería: A0 lo ocupa la luz. No hay reed switch.
+Hardware (diagrama y código de Renato, revisado en la placa el 1 de diciembre):
+- La LDR GL5516 y el divisor de la batería se leen por un multiplexor SN74HC4852N hacia A0. La LDR va al canal 0 (pata 1, 2Y0). En el código de prueba de Renato la batería va al canal 1 (pata 5, 2Y1) con un divisor de 10k y 10k. Hay un LED local.
+- El código tiene que poner como salidas las entradas de selección del multiplexor (S0 en la pata 10 y S1 en la pata 9) y elegir el canal antes de leer A0. Si no, quedan al aire y el multiplexor elige un canal al azar.
+
+Sketch de Renato (`nodo3_luz.ino`, 949ff21; decisión 6):
+- Selección del multiplexor: S0 en D7 (pata 10) y S1 en D6 (pata 9). Es lo último que se resolvió con Renato y manda sobre lo que se haya visto antes en la placa.
+- Canal 0 (S1 = 0, S0 = 0): la LDR. Canal 1 (S1 = 0, S0 = 1): el divisor de la batería, 10k y 10k (factor 2). Después de cambiar de canal descarta una lectura de A0, y al terminar de leer la batería regresa al canal 0.
+- LED local en D2.
+- Lee la luz cada 50 ms, promediando 8 muestras. Histéresis: 17 % para abrir y 16 % para cerrar. Manda `luz` = 1 cuando está abierto y 0 cuando está cerrado; el umbral se aplica en el nodo y nunca se manda el ADC crudo.
+- Al abrir o cerrar pide una lectura inmediata, así que la alarma de apertura y su fin salen al instante.
+- Manda `bat`. Si la batería da menos de 2.2 V (switch apagado o solo USB) la reporta como NAN y la librería no la manda.
+- El de Toño del 1 de diciembre leía A0 directo, sin manejar el multiplexor, y con esta placa no servía.
 - Su `config.h` solo necesita la contraseña real en `WIFI_PASS`.
+
+Problema del 1 de diciembre: la caja se detectaba a veces sí y a veces no. El código no tomaba en cuenta el multiplexor, así que este elegía una entrada al azar y no siempre la de la LDR. Renato lo resolvió especificando en su código la entrada del multiplexor que se usa, y ya funciona.
 
 ### 5.6 Nodo 4: acelerómetro
 
 Código de Carlos (`nodo4_acelerometro.ino`), con algo de asesoría de Toño. Se probó en placa el 1 de diciembre: la orientación y el envío por ESP-NOW funcionan.
 - ADXL335 analógico leído con un multiplexor SN74HC4852N hacia el único ADC (A0). Llega a unos 3.6 g, así que el umbral de 3 g solo lo pasan golpes fuertes o caídas.
-- Variables `accel` (g) e `inclinacion` (grados). No manda temperatura.
+- Variables `accel` (g), `inclinacion` (grados) y `bat`. No manda temperatura.
 - **Orientación:** la alarma solo sale si la inclinación pasa de 45° por más de 5 s seguidos (se revisa cada 250 ms). Mientras confirma, la lectura sale sin `inclinacion`. Al enderezarse toma una lectura inmediata (`medirAhora()`) para que el nodo 5 deje de sonar.
-- **Impactos:** lee el acelerómetro de forma continua (un canal del multiplexor cada 3 ms, sin `delay()`). `accel` es el pico desde la lectura anterior. Un golpe de más de 3 g pide una lectura inmediata. Después de un golpe espera 1 s de calma antes de rearmar la alarma, para que los rebotes no den varias; en ese segundo omite `accel` si no pasa de 3 g. El sketch original solo medía una vez por ciclo y casi nunca atrapaba un golpe (de 0 a 21 de 50 en simulación).
-- Son unas 650 lecturas del ADC por segundo. Si se cae el Wi-Fi, poner `#define PERIODO_CANAL_MS 5` en su `config.h`.
-- LED local: prende al instante con más de 30° o más de 0.5 g.
-- Al prender toma su posición como plana. Si se prende inclinado o en la mano, cree que está inclinado: ponerlo plano y mandar `c` por el Monitor Serie para recalibrar.
-- Divisor de batería en el código: 220 Ω + 220 Ω (líneas 92 y 93 del `.ino`). Consume unos 9.5 mA, alrededor de 230 mAh al día. Se decidió dejarlo y documentar ese consumo en las secciones 7.2, 7.7 y 10.4 del reporte. Con ese gasto el nodo 4 probablemente no llega a 120 h. Cambiarlo por 100 kΩ + 100 kΩ no requiere cambiar el código.
+- **Impactos:** lee el acelerómetro de forma continua (un canal del multiplexor cada 15 ms, `PERIODO_CANAL_MS`, sin `delay()`; lo cambió Carlos en 8885aea). `accel` es el pico desde la lectura anterior. Un golpe de más de 3 g pide una lectura inmediata. Después de un golpe espera 1 s de calma antes de rearmar la alarma, para que los rebotes no den varias; en ese segundo omite `accel` si no pasa de 3 g. El sketch original solo medía una vez por ciclo y casi nunca atrapaba un golpe (de 0 a 21 de 50 en simulación).
+- Con 15 ms por canal se pueden escapar golpes muy cortos. Se aceptó así: no importa que no detecte golpes pequeños.
+- Tiene un LED local que solo sirve para pruebas.
+- Con batería baja la potencia del Wi-Fi a 2 dBm y, si no conecta, pausa el escaneo de redes (intenta 8 s y descansa 40 s).
+- Al prender toma su posición como plana. Si se prende inclinado o en la mano, cree que está inclinado: ponerlo plano y mandar `c` por el Monitor Serie para recalibrar. Además se recalibra solo cada 15 s si está plano y quieto.
+- Divisor de batería en el código: 220 Ω + 220 Ω (`BAT_R1_OHM` y `BAT_R2_OHM`, líneas 79 y 80 del `.ino`). Consume unos 9.5 mA, alrededor de 230 mAh al día. Se decidió dejarlo y documentar ese consumo en las secciones 7.2, 7.7 y 10.4 del reporte. Con ese gasto el nodo 4 probablemente no llega a 120 h. Cambiarlo por 100 kΩ + 100 kΩ no requiere cambiar el código.
 
 ### 5.7 Nodo 5: actuadores
 
@@ -761,7 +772,7 @@ Ya se resolvieron y no van aquí: la alimentación del nodo 5 (powerbank), la ve
 
 ### Por confirmar
 
-1. **Batería real de los nodos 1, 2 y 4:** en la base la del nodo 1 es simulada (3.85 V) y de los nodos 2 y 4 no hay lecturas de `bat` (el nodo 4 tiene divisor en el código). Hace falta para la alarma de batería y para la sección 7.
+1. **Batería real de los nodos 1 a 4:** en la base la del nodo 1 es simulada (3.85 V) y de los nodos 2 y 4 no hay lecturas de `bat` (los nodos 3 y 4 ya la leen en el código). Hace falta para la alarma de batería y para la sección 7.
 2. **Powerbank del nodo 5:** verificar que no se apague solo. Muchos powerbanks cortan la salida cuando el consumo es bajo, y la NodeMCU consume poco cuando los buzzers están apagados.
 3. **TOPIC_PREFIX en el reporte:** ya no es secreto, pero hay que decidir si el reporte lo muestra. La frase de la sección 4.2 hay que corregirla de todos modos, porque el prefijo sí está dentro del zip del repo.
 4. **Segunda duda de Diego sobre los nodos 1 y 2:** sigue sin contarse.
@@ -787,6 +798,7 @@ Ya se resolvieron y no van aquí: la alimentación del nodo 5 (powerbank), la ve
 - Prueba de `sin_comunicacion` apagando el nodo 3 o el 4 (ya hay alarmas en la base; falta documentarla).
 - Probar las alarmas de temperatura con el rango 20 a 25 °C.
 - Probar en placa los nodos 3 y 5 con la 3.4 (los sonidos, la apertura al instante y el fin de alarma).
+- Probar el nodo 3 con el sketch de Renato: que la caja se detecte siempre, que el LED (está como a 1 cm de la LDR) no la haga marcar abierta y calibrar `bat` con multímetro.
 - Medir la corriente de cada nodo y hacer la prueba de descarga para la sección 7.6.
 - Llenar la matriz de pruebas (Tabla 22).
 

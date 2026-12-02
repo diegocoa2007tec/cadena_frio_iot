@@ -23,14 +23,23 @@
 // la temperatura suena primero; luego sigue la apertura y después la
 // orientación, si todavía están activas.
 //
+// Si el nodo 5 se reinicia (por ejemplo, una caída de voltaje al sonar), pierde
+// qué alarmas estaban sonando, y el nodo sensor no repite la alarma mientras siga
+// la condición. Desde ThermaGuard 3.4.2 el latido del sensor (cada 10 s) la trae
+// de vuelta: actuar() llega con valor NAN. Apertura y orientación vuelven a sonar;
+// la temperatura no, porque es un aviso de 5 s que ya sonó cuando empezó (y si el
+// reinicio fue por voltaje, repetirlo en cada arranque podría ciclarlo).
+//
 // Diagnóstico por Monitor Serie (115200):
 //   [ACT] >>> SUENA: <qué alarma, de qué nodo y por qué>   cuando empieza a sonar
 //   [ACT] <<< SILENCIO                                     cuando se calla
 //   [EST] cada 3 s: qué está sonando, nivel real de los pines y alarmas activas
 //   Si los buzzers suenan pero [EST] dice "silencio" y D5=LOW, el ruido NO viene
 //   de una alarma: revisar el cableado o BUZZER_NIVEL_ENCENDIDO.
+//   [INIT] Motivo del ultimo reinicio: si dice "Power On" o "External System" sin
+//   que nadie haya desconectado la placa, fue una caída de voltaje.
 //
-// Requiere ThermaGuard 3.4 en todas las placas.
+// Requiere ThermaGuard 3.4.2 en esta placa (los nodos 1 a 4 pueden seguir en 3.4.1).
 //
 // Al arrancar imprime por Serial su MAC: esa es la que va en MAC_ACTUADORES
 // del config.h de los nodos sensores.
@@ -250,26 +259,45 @@ void actualizarBuzzers() {
 // ---------------- FUNCIONES DE LA PLANTILLA THERMAGUARD ----------------
 // La biblioteca la llama una vez por cada alarma nueva. Impacto, batería y
 // sin_comunicacion no llegan aquí (sinActuar en setup()).
+// valor NAN = alarma retomada por latido (ThermaGuard 3.4.2): sigue activa en el
+// sensor pero este nodo no la tenía (se reinició o se perdió el mensaje).
 void actuar(uint8_t tipo, uint8_t origen, float valor) {
-  Serial.printf("[ACT] t=%lus ALERTA recibida: %s del nodo %u (valor %.2f)\n",
-                segundos(), tgTextoAlarma(tipo), origen, valor);
+  bool retomada = isnan(valor);
+  if (retomada) {
+    Serial.printf("[ACT] t=%lus ALERTA retomada por latido: %s del nodo %u sigue activa\n",
+                  segundos(), tgTextoAlarma(tipo), origen);
+  } else {
+    Serial.printf("[ACT] t=%lus ALERTA recibida: %s del nodo %u (valor %.2f)\n",
+                  segundos(), tgTextoAlarma(tipo), origen, valor);
+  }
 
   switch (tipo) {
     case TG_AL_APERTURA:
       snprintf(motivoApertura, sizeof(motivoApertura),
-               "APERTURA - el nodo %u detecto luz (caja abierta)", origen);
+               retomada ? "APERTURA - el nodo %u sigue con la caja abierta (retomada)"
+                        : "APERTURA - el nodo %u detecto luz (caja abierta)", origen);
       aperturaActiva = true;
       actualizarSonidoPersistente();
       break;
 
     case TG_AL_ORIENTACION:
-      snprintf(motivoOrientacion, sizeof(motivoOrientacion),
-               "ORIENTACION - el nodo %u esta inclinado %.1f grados (mas de 5 s)", origen, valor);
+      if (retomada) {
+        snprintf(motivoOrientacion, sizeof(motivoOrientacion),
+                 "ORIENTACION - el nodo %u sigue inclinado (retomada)", origen);
+      } else {
+        snprintf(motivoOrientacion, sizeof(motivoOrientacion),
+                 "ORIENTACION - el nodo %u esta inclinado %.1f grados (mas de 5 s)", origen, valor);
+      }
       orientacionActiva = true;
       actualizarSonidoPersistente();
       break;
 
     case TG_AL_TEMPERATURA:
+      if (retomada) {   // aviso de 5 s: ya sono cuando empezo, no se repite
+        Serial.printf("[ACT] t=%lus temperatura del nodo %u sigue fuera de rango (no se repite el aviso)\n",
+                      segundos(), origen);
+        break;
+      }
       snprintf(motivoContinuo, sizeof(motivoContinuo),
                "TEMPERATURA - el nodo %u mide %.1f C, fuera de %.0f a %.0f C",
                origen, valor, TG_TEMP_ALARMA_MIN, TG_TEMP_ALARMA_MAX);
@@ -277,6 +305,7 @@ void actuar(uint8_t tipo, uint8_t origen, float valor) {
       break;
 
     default:   // no debería llegar (los demás tipos están en sinActuar)
+      if (retomada) break;
       snprintf(motivoContinuo, sizeof(motivoContinuo),
                "%s - nodo %u, valor %.2f", tgTextoAlarma(tipo), origen, valor);
       empezarSonido(SONIDO_CONTINUO);
@@ -311,6 +340,7 @@ void setup() {
 
   Serial.println();
   Serial.println("[INIT] Nodo 5 (actuadores) arrancando");
+  Serial.printf("[INIT] Motivo del ultimo reinicio: %s\n", ESP.getResetReason().c_str());
   Serial.print("[INIT] Buzzers:");
   for (uint8_t i = 0; i < NUM_BUZZERS; i++) Serial.printf(" %s", nombrePin(pinesBuzzer[i]));
   Serial.printf(" (encienden con %s) | LEDs:", textoNivel(BUZZER_NIVEL_ENCENDIDO));

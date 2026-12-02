@@ -1,12 +1,8 @@
-// Nodo 3 (luz / apertura) ThermaGuard-IoT — fotosensor en A0
+// Nodo 3 (luz / apertura + batería) ThermaGuard-IoT — LDR + MUX SN74HC4852N en A0
 //
-// La luz dentro de la caja indica que la tapa está abierta. Se lee cada 50 ms
-// (8 muestras promediadas) con histéresis: abre arriba de LUZ_ENCENDER y cierra
-// debajo de LUZ_APAGAR. En cuanto cambia (se abre o se cierra) se llama
-// nodo.medirAhora(): la biblioteca manda la lectura al instante y
-//   - al abrir: alarma "apertura" (código 2) por ESP-NOW al nodo 5 y por MQTT;
-//   - al cerrar: el latido avisa al nodo 5 que la alarma terminó y deja de sonar.
-// Requiere ThermaGuard 3.4.
+// Canal 0 del MUX (S1=0, S0=0 -> Pin 1 / 2Y0): Fotorresistencia (LDR)
+// Canal 1 del MUX (S1=0, S0=1 -> Pin 5 / 2Y1): Divisor de voltaje de la batería
+// Requiere ThermaGuard 3.4 y tu config.h actual.
 
 #include <ThermaGuard.h>
 #include "config.h"
@@ -17,27 +13,59 @@
 
 TGNodoSensor nodo;
 
-// ---- Control de LED por luz ----
-const int LED = D1;
+// ---- Pines de hardware ----
+const int LED    = D2;   // D2 según tu protoboard actual (cambia a D1 si lo conectas en D1)
+const int MUX_S0 = D7;   // Pin 10 del SN74HC4852N (cable verde)
+const int MUX_S1 = D6;   // Pin 9  del SN74HC4852N (cable turquesa)
+
+// ---- Calibración de luz y batería ----
 const int MUESTRAS = 8;
-const float LUZ_ENCENDER = 17;   // % de luz para considerar la caja abierta
-const float LUZ_APAGAR = 16;     // % de luz para considerarla cerrada otra vez
-const unsigned long PERIODO_LUZ_MS = 50;   // lectura de luz cada 50 ms (no en cada loop:
-                                           // leer A0 sin pausa tumba el Wi-Fi del ESP8266)
+const float LUZ_ENCENDER = 17.0f;          // % de luz para considerar la caja abierta
+const float LUZ_APAGAR   = 16.0f;          // % de luz para considerarla cerrada otra vez
+const unsigned long PERIODO_LUZ_MS = 50;   // lectura de luz cada 50 ms
+
+const float FACTOR_DIVISOR   = 2.0f;       // Dos resistencias iguales (10 kΩ / 10 kΩ)
+const float VOLTAJE_MIN_BAT  = 2.20f;      // Debajo de 2.2 V = switch OFF o solo USB (reporta NAN)
 
 bool nodoIniciado = false;
-bool ledEncendido = false;        // true = hay luz = caja abierta
+bool ledEncendido = false;                 // true = hay luz = caja abierta
 unsigned long ultimaLecturaLuz = 0;
 unsigned long ultimoPrint = 0;
 float ultimaLuz = 0;
+float ultimoVoltajeBat = NAN;
+
+void seleccionarCanalMux(uint8_t s1, uint8_t s0) {
+  digitalWrite(MUX_S1, s1);
+  digitalWrite(MUX_S0, s0);
+  delay(2);
+  analogRead(A0);          // Descarta lectura residual al conmutar el MUX
+  delayMicroseconds(200);
+}
 
 float leerLuz() {
+  seleccionarCanalMux(LOW, LOW);           // Canal 0: S1=0, S0=0 (LDR)
   long suma = 0;
   for (int i = 0; i < MUESTRAS; i++) {
     suma += analogRead(A0);
     delayMicroseconds(100);
   }
-  return (suma / (float)MUESTRAS) * 100.0 / 1024.0;
+  return (suma / (float)MUESTRAS) * 100.0f / 1024.0f;
+}
+
+float leerBateria() {
+  seleccionarCanalMux(LOW, HIGH);          // Canal 1: S1=0, S0=1 (Divisor de pila)
+  long suma = 0;
+  for (int i = 0; i < MUESTRAS; i++) {
+    suma += analogRead(A0);
+    delayMicroseconds(100);
+  }
+  seleccionarCanalMux(LOW, LOW);           // Regresa al Canal 0 (LDR)
+
+  float voltajeA0 = (suma / (float)MUESTRAS) * (3.3f / 1023.0f);
+  float voltajeBat = voltajeA0 * FACTOR_DIVISOR;
+
+  ultimoVoltajeBat = (voltajeBat < VOLTAJE_MIN_BAT) ? NAN : voltajeBat;
+  return ultimoVoltajeBat;
 }
 
 void actualizarLed() {
@@ -56,8 +84,7 @@ void actualizarLed() {
 
   digitalWrite(LED, ledEncendido ? HIGH : LOW);
 
-  // Se abrió o se cerró: lectura inmediata para que la alarma (o su fin)
-  // salga en este momento y no hasta el siguiente ciclo de INTERVALO_MS.
+  // Se abrió o se cerró: lectura inmediata para mandar alarma o fin de alarma
   if (ledEncendido != antes) {
     Serial.printf("[LUZ] %s (luz %.1f %%) -> lectura inmediata\n",
                   ledEncendido ? "Compuertas abiertas" : "Compuertas cerradas", luz);
@@ -68,7 +95,14 @@ void actualizarLed() {
     ultimoPrint = millis();
     Serial.print("Luz: ");
     Serial.print(luz, 1);
-    Serial.print(" %\t");
+    Serial.print(" %\tBat: ");
+    if (isnan(ultimoVoltajeBat)) {
+      Serial.print("N/A");
+    } else {
+      Serial.print(ultimoVoltajeBat, 2);
+      Serial.print(" V");
+    }
+    Serial.print("\t");
     Serial.println(ledEncendido ? "LED ON  | Compuertas Abiertas"
                                 : "LED OFF | Compuertas Cerradas");
   }
@@ -78,21 +112,18 @@ void actualizarLed() {
 void iniciarSensores() {
   pinMode(LED, OUTPUT);
   digitalWrite(LED, LOW);
-  // TODO: inicializar aquí el sensor de temperatura
-}
 
-float leerBateria() {
-  // A0 ya lo usa el sensor de luz, así que no hay lectura de batería
-  return NAN;
+  pinMode(MUX_S0, OUTPUT);
+  pinMode(MUX_S1, OUTPUT);
+  seleccionarCanalMux(LOW, LOW);
 }
 
 void leerSensores(TGLectura& l) {
 #if SIMULAR
-  l.temp = 22.5f + random(-20, 20) / 10.0f;   // dentro del rango de la demo (20 a 25 °C)
+  l.temp = 22.5f + random(-20, 20) / 10.0f;
   l.luz = random(0, 20) == 0 ? 1 : 0;
   l.bat = 3.9f;
 #else
-  // l.temp = ...;   // TODO: leer el sensor de temperatura (°C)
   l.luz = ledEncendido ? 1 : 0;
   l.bat = leerBateria();
 #endif
@@ -113,10 +144,11 @@ void setup() {
   uint8_t macResp[6] = MAC_RESPALDO;
   memcpy(cfg.macRespaldo, macResp, 6);
 
-  // Estado inicial de la luz antes de la primera lectura de la biblioteca.
+  // Estado inicial de luz y batería antes de la primera lectura de la biblioteca
   float luz = leerLuz();
   ledEncendido = luz > LUZ_ENCENDER;
   digitalWrite(LED, ledEncendido ? HIGH : LOW);
+  leerBateria();
 
   nodoIniciado = nodo.begin(cfg, leerSensores);
   if (!nodoIniciado) {

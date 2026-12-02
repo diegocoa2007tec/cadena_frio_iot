@@ -12,5 +12,3 @@
 #define BUZZER_NIVEL_ENCENDIDO HIGH       // LOW si la etapa de conmutación enciende con LOW
 #define PINES_LED      {D6}               // los 3 LEDs de alta potencia (siguen a los buzzers)
 #define LED_NIVEL_ENCENDIDO HIGH
-
-#define DURACION_MS    5000          // cuánto suena la alarma de temperatura

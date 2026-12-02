@@ -1,31 +1,14 @@
 // Nodo sensor ThermaGuard-IoT — Acelerómetro GY-61 (ADXL335) + MUX SN74HC4852N + Batería 18650
 //
-// La biblioteca ThermaGuard gestiona Wi-Fi, reloj, MQTT, ESP-NOW,
-// contadores, formato de mensajes y alarmas según el contrato.
-//
 // Contrato (sección 5):
 //   Nodo 4: temp, accel (g), inclinacion (grados), bat
-//   (Configurar NODO_ID = 4 y credenciales Wi-Fi 2.4 GHz en config.h)
 //
-// Alarma de orientación (tipo "orientacion", código ESP-NOW 4):
-//   Se envía solo cuando la inclinación se mantiene arriba de 45° durante
-//   más de 5 s seguidos. El sketch vigila la inclinación cada 250 ms en
-//   loop(); mientras la inclinación no cumpla los 5 s, la lectura que se
-//   entrega a la biblioteca omite `inclinacion` (NAN) para que no dispare
-//   antes de tiempo. Al cumplirse, se llama nodo.medirAhora() y la
-//   biblioteca manda la alarma por ESP-NOW (nodo 5 empieza a pitar) y MQTT.
-//   Cuando la inclinación vuelve a 45° o menos, se toma otra lectura de
-//   inmediato: la biblioteca da la alarma por terminada y su latido se lo
-//   avisa al nodo 5, que deja de pitar. Requiere ThermaGuard 3.2.
-//
-// Impactos (tipo "impacto", código ESP-NOW 3, umbral 3.0 g de la biblioteca):
-//   Un golpe dura unos milisegundos, así que el acelerómetro se lee de forma
-//   continua en loop() (un canal del MUX cada 3 ms, sin delay()) y se guarda
-//   el pico de |a| entre lecturas de la biblioteca. `accel` en la telemetría
-//   es ese pico. Si una muestra pasa de 3 g se llama nodo.medirAhora() y la
-//   alarma sale en ese momento con el valor del golpe; tras 1 s sin golpes se
-//   toma otra lectura para que la biblioteca vuelva a armar la alarma.
-//   El LED local prende en cuanto hay movimiento (mismo criterio de 0.5 g).
+// Hardware (pines seguros para arranque con batería):
+//   - MUX Canal 0 (S1=0, S0=0): Eje X
+//   - MUX Canal 1 (S1=0, S0=1): Eje Y
+//   - MUX Canal 2 (S1=1, S0=0): Eje Z
+//   - MUX Canal 3 (S1=1, S0=1): Divisor de batería (Pin 4 / Y3)
+//   - S0 -> D5 | S1 -> D6 | LED_ALERTA -> D2
 //
 // Comandos por Monitor Serie (115200 baudios):
 //   'c' -> recalibrar GY-61 (mantener plano y quieto)
@@ -50,53 +33,59 @@
 TGNodoSensor nodo;
 
 // ---------------- PINES Y CONSTANTES DE HARDWARE ----------------
-// Nota: D3 (GPIO0) y D4 (GPIO2) son pines de arranque del ESP8266.
-// Si la placa falla al encender conectada al MUX, mueve S0 a D5 y S1 a D6.
-const int S0 = D3;
-const int S1 = D4;
+const int S0 = D5;          // Pin 10 del MUX (antes D3; D5 es seguro al arrancar con pila)
+const int S1 = D6;          // Pin 9 del MUX  (antes D4; libera el LED azul integrado)
 const int LED_ALERTA = D2;
 
 const float ADC_MAX = 1023.0f;
 const float VREF_MV = 3200.0f;
 const float SENSITIVITY_MV_G = 330.0f;
-const float MV_MIN_VALIDO = 250.0f;
-const float MV_MAX_VALIDO = 3050.0f;
+const float MV_MIN_VALIDO = 50.0f;      // Permite picos negativos de impacto sin descartarlos
+const float MV_MAX_VALIDO = 3150.0f;
 
-// Umbrales para encender LED_ALERTA localmente
-const float ALERTA_INCLINACION_DEG = 30.0f;  // Alerta si supera 30° de inclinación
-const float ALERTA_ACCEL_DELTA_G   = 0.50f;  // Alerta si |accel - 1.0g| > 0.50g
+// Umbrales para LED_ALERTA local
+const float ALERTA_INCLINACION_DEG = 30.0f;
+const float ALERTA_ACCEL_DELTA_G   = 0.50f;
+const unsigned long DURACION_LED_MOV_MS = 1500UL;
+
+// ---------------- RECALIBRACIÓN AUTOMÁTICA EN REPOSO ----------------
+#ifndef PERIODO_RECALIBRACION_MS
+  #define PERIODO_RECALIBRACION_MS 30000UL   // Recalibra cada 30 s si está plano y quieto
+#endif
+#ifndef TIEMPO_ESTABLE_RECAL_MS
+  #define TIEMPO_ESTABLE_RECAL_MS 2000UL     // Debe estar quieto 2 s antes de recalibrar
+#endif
 
 // ---------------- ALARMA DE ORIENTACIÓN (CÓDIGO 4) ----------------
-// Se pueden sobrescribir en config.h si hace falta.
 #ifndef UMBRAL_ORIENTACION_DEG
-  #define UMBRAL_ORIENTACION_DEG TG_ORIENTACION_GRAD   // 45° de tg_contrato.h (mismo umbral que la biblioteca)
+  #define UMBRAL_ORIENTACION_DEG TG_ORIENTACION_GRAD   // 45°
 #endif
 #ifndef TIEMPO_ORIENTACION_MS
-  #define TIEMPO_ORIENTACION_MS 5000UL       // Debe sostenerse más de 5 s
+  #define TIEMPO_ORIENTACION_MS 5000UL
 #endif
 #ifndef PERIODO_MUESTREO_INCL_MS
-  #define PERIODO_MUESTREO_INCL_MS 250UL     // Vigilancia rápida entre ciclos de la biblioteca
+  #define PERIODO_MUESTREO_INCL_MS 250UL
 #endif
 
 // ---------------- MUESTREO CONTINUO E IMPACTOS (CÓDIGO 3) ----------------
 #ifndef PERIODO_CANAL_MS
-  #define PERIODO_CANAL_MS 3UL               // Un canal del MUX cada 3 ms (eje completo cada ~9 ms).
-#endif                                       // Si el Wi-Fi se cae, subir a 5.
+  #define PERIODO_CANAL_MS 6UL               // ~165 lecturas ADC/s: no bloquea el radio Wi-Fi
+#endif
 #ifndef TIEMPO_CALMA_IMPACTO_MS
-  #define TIEMPO_CALMA_IMPACTO_MS 1000UL     // Sin golpes este tiempo -> se rearma la alarma
+  #define TIEMPO_CALMA_IMPACTO_MS 1000UL
 #endif
 
 // ---------------- BATERÍA 18650 (CANAL 3 DEL MUX) ----------------
 const float BAT_R1_OHM = 220.0f;
 const float BAT_R2_OHM = 220.0f;
 const float BAT_FACTOR_DIVISOR = (BAT_R1_OHM + BAT_R2_OHM) / BAT_R2_OHM;  // 2.0
-const float BAT_FACTOR_CAL = 1.00f;      // Ajuste fino contra multímetro (ej. 1.02)
+const float BAT_FACTOR_CAL = 1.00f;
 
-const float BAT_MIN_V = 3.00f;           // 0%
-const float BAT_MAX_V = 4.20f;           // 100%
-const float BAT_UMBRAL_BAJA_V = 3.40f;   // Aviso de batería baja
-const float BAT_UMBRAL_CRITICA_V = 3.20f;// Aviso de batería crítica
-const float BAT_SIN_VOLTAJE_V = 0.50f;   // Debajo: switch OFF o divisor desconectado
+const float BAT_MIN_V = 3.00f;            // 0%
+const float BAT_MAX_V = 4.20f;            // 100%
+const float BAT_UMBRAL_BAJA_V = 3.40f;
+const float BAT_UMBRAL_CRITICA_V = 3.20f;
+const float BAT_SIN_VOLTAJE_V = 2.20f;    // Debajo de 2.2 V = switch OFF o pin flotando
 const unsigned long PERIODO_AVISO_BAT_MS = 15000UL;
 
 // ---------------- ESTADO LOCAL ----------------
@@ -115,31 +104,38 @@ float offZ = 1650.0f;
 bool nodoIniciado = false;
 EstadoBateria estadoBateriaAnterior = BAT_DESC;
 unsigned long ultimoAvisoBatMs = 0;
+unsigned long ultimoMovLedMs = 0;
+unsigned long ultimaCalibracionMs = 0;
+unsigned long inicioPlanoQuietoMs = 0;
+
 wl_status_t ultimoEstadoWifi = WL_IDLE_STATUS;
+WiFiEventHandler onWifiDisc;
+volatile uint8_t ultimoMotivoWifi = 0;
 
 // Vigilancia de orientación
-unsigned long inicioInclinacionMs = 0;      // 0 = inclinación normal
+unsigned long inicioInclinacionMs = 0;
 unsigned long ultimoMuestreoInclMs = 0;
-bool orientacionConfirmada = false;         // true = ya pasó más de 5 s arriba de 45°
-bool alarmaOrientacionActiva = false;       // true = la biblioteca tiene la alarma activa
+bool orientacionConfirmada = false;
+bool alarmaOrientacionActiva = false;
 
 // Muestreo continuo del acelerómetro
-uint8_t canalMux = 255;                     // canal seleccionado (0=X, 1=Y, 2=Z, 3=bateria)
-uint8_t ejeMuestreo = 0;                    // eje que toca leer en el siguiente paso
-uint8_t ejesLeidos = 0;                     // bits de los ejes ya leídos al menos una vez
+uint8_t canalMux = 255;
+uint8_t ejeMuestreo = 0;
+uint8_t ejesLeidos = 0;
 unsigned long ultimoPasoMs = 0;
 float mvEje[3] = {1650.0f, 1650.0f, 1650.0f};
+float mvPrevio[3] = {1650.0f, 1650.0f, 1650.0f};
 bool muestraRapidaValida = false;
-float accelRapidaG = 1.0f;                  // última |a| del muestreo continuo
-float inclRapidaDeg = 0.0f;                 // última inclinación del muestreo continuo
-float picoAccelG = 0.0f;                    // máximo |a| desde la última lectura de la biblioteca
+float accelRapidaG = 1.0f;
+float inclRapidaDeg = 0.0f;
+float picoAccelG = 0.0f;
 
 // Impactos
-bool alarmaImpactoActiva = false;           // true = la biblioteca tiene la alarma activa
-bool lecturaPedida = false;                 // ya se llamó medirAhora() y falta la lectura
-unsigned long ultimoGolpeMs = 0;            // última muestra arriba de 3 g
+bool alarmaImpactoActiva = false;
+bool lecturaPedida = false;
+unsigned long ultimoGolpeMs = 0;
 
-// ---------------- UTILIDADES DE RED (SOLO LECTURA) ----------------
+// ---------------- UTILIDADES DE RED ----------------
 const char *textoEstadoWifi(wl_status_t st) {
   switch (st) {
     case WL_CONNECTED:       return "CONECTADO";
@@ -157,13 +153,14 @@ void imprimirEstadoRed() {
   Serial.println(F("---------- DIAGNOSTICO DE RED ----------"));
   Serial.printf("Nodo ID       : %d\n", NODO_ID);
   Serial.printf("MAC local     : %s\n", WiFi.macAddress().c_str());
-  Serial.printf("Estado Wi-Fi  : %s (%d)\n", textoEstadoWifi(st), static_cast<int>(st));
+  Serial.printf("Estado Wi-Fi  : %s (%d) | reason=%u\n",
+                textoEstadoWifi(st), static_cast<int>(st), ultimoMotivoWifi);
   Serial.printf("SSID objetivo : %s\n", WIFI_SSID);
   if (st == WL_CONNECTED) {
     Serial.printf("IP local      : %s\n", WiFi.localIP().toString().c_str());
     Serial.printf("RSSI / Canal  : %d dBm | Canal %d\n", WiFi.RSSI(), WiFi.channel());
   } else {
-    Serial.println(F("IP local      : Sin asignar (verifica red 2.4 GHz y config.h)"));
+    Serial.println(F("IP local      : Sin asignar"));
   }
   Serial.println(F("----------------------------------------"));
 }
@@ -177,6 +174,8 @@ void monitorearRed() {
   if (actual == WL_CONNECTED) {
     Serial.printf(" | IP: %s | Canal: %d | RSSI: %d dBm",
                   WiFi.localIP().toString().c_str(), WiFi.channel(), WiFi.RSSI());
+  } else {
+    Serial.printf(" (reason=%u)", ultimoMotivoWifi);
   }
   Serial.println();
 }
@@ -217,7 +216,6 @@ bool calibrarGY61() {
   return true;
 #else
   Serial.println(F("[CAL] Calibrando GY-61 (mantener sensor plano y quieto)..."));
-  digitalWrite(LED_ALERTA, LOW);
 
   float sx = 0.0f, sy = 0.0f, sz = 0.0f;
   const int N = 16;
@@ -234,7 +232,7 @@ bool calibrarGY61() {
   float promZ = sz / static_cast<float>(N);
 
   if (!lecturaEnRango(promX, promY, promZ)) {
-    Serial.printf("[CAL] ERROR: GY-61 fuera de rango (X:%.0fmV Y:%.0fmV Z:%.0fmV). Se conservan offsets previos.\n",
+    Serial.printf("[CAL] ERROR: GY-61 fuera de rango (X:%.0fmV Y:%.0fmV Z:%.0fmV).\n",
                   promX, promY, promZ);
     digitalWrite(LED_ALERTA, HIGH);
     return false;
@@ -243,6 +241,7 @@ bool calibrarGY61() {
   offX = promX;
   offY = promY;
   offZ = promZ - SENSITIVITY_MV_G;
+  ultimaCalibracionMs = millis();
 
   Serial.printf("[CAL] Offsets OK -> X: %.1f mV | Y: %.1f mV | Z: %.1f mV\n",
                 offX, offY, offZ);
@@ -256,26 +255,65 @@ void reiniciarVigilanciaOrientacion() {
   orientacionConfirmada = false;
 }
 
+// Detecta por mV crudos si el GY-61 está físicamente plano y quieto (aunque los offsets hayan derivado)
+bool sensorFisicamentePlanoYQuieto() {
+  bool planoCrudo = (mvEje[0] > 1250.0f && mvEje[0] < 1900.0f &&
+                     mvEje[1] > 1250.0f && mvEje[1] < 1900.0f &&
+                     mvEje[2] > mvEje[0] + 180.0f &&
+                     mvEje[2] > mvEje[1] + 180.0f);
+
+  bool quietoCrudo = (fabsf(mvEje[0] - mvPrevio[0]) < 25.0f &&
+                      fabsf(mvEje[1] - mvPrevio[1]) < 25.0f &&
+                      fabsf(mvEje[2] - mvPrevio[2]) < 25.0f);
+
+  mvPrevio[0] = mvEje[0];
+  mvPrevio[1] = mvEje[1];
+  mvPrevio[2] = mvEje[2];
+
+  return planoCrudo && quietoCrudo;
+}
+
+void recalibrarSiEstaPlanoYQuieto(unsigned long ahora) {
+  if (!sensorFisicamentePlanoYQuieto()) {
+    inicioPlanoQuietoMs = 0;
+    return;
+  }
+
+  if (inicioPlanoQuietoMs == 0) {
+    inicioPlanoQuietoMs = (ahora == 0) ? 1 : ahora;
+    return;
+  }
+
+  if (ahora - inicioPlanoQuietoMs < TIEMPO_ESTABLE_RECAL_MS) return;
+
+  bool tocaPeriodica = (ahora - ultimaCalibracionMs >= PERIODO_RECALIBRACION_MS);
+  bool derivaEnPlano = (inclRapidaDeg > 20.0f);
+
+  if (tocaPeriodica || derivaEnPlano) {
+    Serial.println(F("[CAL] Recalibracion automatica en reposo..."));
+    if (calibrarGY61()) {
+      reiniciarVigilanciaOrientacion();
+      ejesLeidos = 0;
+      picoAccelG = 0.0f;
+      inicioPlanoQuietoMs = 0;
+    }
+  }
+}
+
 // ---------------- MUESTREO CONTINUO DEL ACELERÓMETRO E IMPACTOS ----------------
 void seleccionarCanal(uint8_t canal) {
   digitalWrite(S1, (canal >> 1) & 1);
   digitalWrite(S0, canal & 1);
   canalMux = canal;
-  analogRead(A0);  // Descarta primera lectura tras conmutar el MUX (se usa la del siguiente paso)
+  // Sin analogRead() aquí: el MUX se asienta durante PERIODO_CANAL_MS hasta el siguiente paso
 }
 
-// Se llama en cada loop(). Cada PERIODO_CANAL_MS lee un eje (sin delay()):
-// el MUX se cambió en el paso anterior, así que ya tuvo 3 ms para asentarse.
-// Con cada eje nuevo recalcula |a| e inclinación, guarda el pico y revisa golpes.
 void muestrearAcelerometro() {
 #if !SIMULAR
   unsigned long ahora = millis();
   if (ahora - ultimoPasoMs < PERIODO_CANAL_MS) return;
   ultimoPasoMs = ahora;
 
-  // Si otra función movió el MUX (lectura de la biblioteca o batería), se
-  // vuelve a seleccionar el eje y se lee hasta el siguiente paso. Los ejes
-  // guardados ya son viejos: no se combinan con los nuevos (daría golpes falsos).
   if (canalMux != ejeMuestreo) {
     seleccionarCanal(ejeMuestreo);
     ejesLeidos = 0;
@@ -287,12 +325,14 @@ void muestrearAcelerometro() {
   ejesLeidos |= (1 << ejeMuestreo);
   ejeMuestreo = (ejeMuestreo + 1) % 3;
   seleccionarCanal(ejeMuestreo);
-  if (ejesLeidos != 0x07) return;  // falta leer algún eje por primera vez
+  if (ejesLeidos != 0x07) return;
 
   if (!lecturaEnRango(mvEje[0], mvEje[1], mvEje[2])) {
     muestraRapidaValida = false;
+    inicioPlanoQuietoMs = 0;
     return;
   }
+
   float gX = mVaG(mvEje[0], offX);
   float gY = mVaG(mvEje[1], offY);
   float gZ = mVaG(mvEje[2], offZ);
@@ -300,14 +340,23 @@ void muestrearAcelerometro() {
   inclRapidaDeg = calcularInclinacionDeg(gZ, accelRapidaG);
   muestraRapidaValida = true;
 
+  // Recalibración periódica o ante deriva por cambio de voltaje en batería
+  recalibrarSiEstaPlanoYQuieto(ahora);
+
   if (accelRapidaG > picoAccelG) picoAccelG = accelRapidaG;
 
-  // LED local: mismo criterio de movimiento que actualizarLedAlerta(), pero al instante.
-  if (fabsf(accelRapidaG - 1.0f) > ALERTA_ACCEL_DELTA_G) {
+  // LED local en D2: prende al detectar movimiento y se apaga tras DURACION_LED_MOV_MS
+  if (fabsf(accelRapidaG - 1.0f) > ALERTA_ACCEL_DELTA_G ||
+      inclRapidaDeg > ALERTA_INCLINACION_DEG) {
+    ultimoMovLedMs = (ahora == 0) ? 1 : ahora;
     digitalWrite(LED_ALERTA, HIGH);
+  } else if (ultimoMovLedMs != 0 && (ahora - ultimoMovLedMs >= DURACION_LED_MOV_MS) &&
+             estadoBateriaAnterior != BAT_BAJA && estadoBateriaAnterior != BAT_CRITICA) {
+    ultimoMovLedMs = 0;
+    digitalWrite(LED_ALERTA, LOW);
   }
 
-  // Golpe: más de 3 g -> lectura inmediata para que la biblioteca mande la alarma.
+  // Golpe > TG_IMPACTO_G (3.0 g)
   if (accelRapidaG > TG_IMPACTO_G) {
     ultimoGolpeMs = ahora;
     if (!alarmaImpactoActiva && !lecturaPedida) {
@@ -320,7 +369,6 @@ void muestrearAcelerometro() {
     return;
   }
 
-  // Sin golpes por TIEMPO_CALMA_IMPACTO_MS: lectura para que la biblioteca rearme la alarma.
   if (alarmaImpactoActiva && !lecturaPedida && nodoIniciado &&
       ahora - ultimoGolpeMs >= TIEMPO_CALMA_IMPACTO_MS) {
     nodo.medirAhora();
@@ -329,23 +377,17 @@ void muestrearAcelerometro() {
 #endif
 }
 
-// Se llama en cada loop(). Revisa cada 250 ms la última muestra y confirma la mala orientación
-// cuando todas las muestras de más de 5 s seguidos estuvieron arriba de 45°.
 void vigilarOrientacion() {
 #if !SIMULAR
   unsigned long ahora = millis();
   if (ahora - ultimoMuestreoInclMs < PERIODO_MUESTREO_INCL_MS) return;
   ultimoMuestreoInclMs = ahora;
 
-  // Usa la última muestra del muestreo continuo.
   float incl = inclRapidaDeg;
   bool valida = muestraRapidaValida;
 
   if (!valida || incl <= UMBRAL_ORIENTACION_DEG) {
     if (alarmaOrientacionActiva && valida && nodoIniciado) {
-      // La alarma está activa: se toma una lectura ahora para que la biblioteca
-      // la dé por terminada (el nodo 5 deja de pitar con ese latido) y la
-      // vuelva a armar para la siguiente inclinación.
       nodo.medirAhora();
     }
     if (inicioInclinacionMs != 0 || orientacionConfirmada) {
@@ -355,10 +397,8 @@ void vigilarOrientacion() {
     return;
   }
 
-  // Inclinación arriba de 45°
   if (inicioInclinacionMs == 0) {
-    inicioInclinacionMs = ahora;
-    if (inicioInclinacionMs == 0) inicioInclinacionMs = 1;  // 0 está reservado para "normal"
+    inicioInclinacionMs = (ahora == 0) ? 1 : ahora;
     Serial.printf("[ORI] Inclinacion de %.1f grados; confirmando %lu s...\n",
                   incl, TIEMPO_ORIENTACION_MS / 1000UL);
     return;
@@ -369,7 +409,7 @@ void vigilarOrientacion() {
     Serial.printf("[ORI] Mala orientacion confirmada (%.1f grados por mas de %lu s) -> alarma orientacion (codigo 4)\n",
                   incl, TIEMPO_ORIENTACION_MS / 1000UL);
     if (nodoIniciado) {
-      nodo.medirAhora();  // La biblioteca lee de inmediato y manda la alarma por ESP-NOW y MQTT
+      nodo.medirAhora();
     }
   }
 #endif
@@ -382,10 +422,10 @@ float leerBateriaRawmV() {
   canalMux = 3;
   delay(3);
   yield();
-  analogRead(A0);  // Descarta primera lectura tras conmutar el MUX
+  analogRead(A0);
 
   long suma = 0;
-  const int MUESTRAS = 4;  // Reducido y espaciado para no afectar el radio Wi-Fi del ESP8266
+  const int MUESTRAS = 4;
   for (int i = 0; i < MUESTRAS; i++) {
     delay(3);
     yield();
@@ -446,7 +486,7 @@ void verificarMensajesBateria(float batV, unsigned long ahoraMs) {
 
   switch (actual) {
     case BAT_SIN_VOLT:
-      Serial.printf("[BAT] Sin voltaje detectado (%.2f V) -> Switch en OFF o revisa divisor en Pin 4.\n", batV);
+      Serial.printf("[BAT] Sin bateria detectada (%.2f V) -> Switch en OFF o pin flotando.\n", batV);
       break;
     case BAT_CRITICA:
       Serial.printf("[BAT] ALERTA CRITICA: Bateria en %.2f V (%d%%). Recargar de inmediato.\n", batV, pct);
@@ -466,18 +506,24 @@ void actualizarLedAlerta(bool sensorValido, EstadoBateria estBat, float accelG, 
   bool alertaBat = (estBat == BAT_BAJA || estBat == BAT_CRITICA);
   bool alertaMov = sensorValido && (inclinacionDeg > ALERTA_INCLINACION_DEG ||
                                     fabsf(accelG - 1.0f) > ALERTA_ACCEL_DELTA_G);
-  bool hayAlerta = !nodoIniciado || !sensorValido || alertaBat || alertaMov;
+  bool retencionMov = (ultimoMovLedMs != 0) && (millis() - ultimoMovLedMs < DURACION_LED_MOV_MS);
+  bool hayAlerta = !nodoIniciado || !sensorValido || alertaBat || alertaMov || retencionMov;
   digitalWrite(LED_ALERTA, hayAlerta ? HIGH : LOW);
 }
 
 // ---------------- FUNCIONES DE LA PLANTILLA THERMAGUARD ----------------
 void iniciarSensores() {
+  pinMode(LED_BUILTIN, OUTPUT);
+  digitalWrite(LED_BUILTIN, HIGH);  // HIGH apaga el LED azul integrado del NodeMCU
+
   pinMode(S0, OUTPUT);
   pinMode(S1, OUTPUT);
   pinMode(LED_ALERTA, OUTPUT);
   digitalWrite(S0, LOW);
   digitalWrite(S1, LOW);
-  digitalWrite(LED_ALERTA, LOW);
+  digitalWrite(LED_ALERTA, HIGH);   // Enciende al arrancar hasta estabilizar batería y calibrar
+
+  delay(1500);
 
 #if !SIMULAR
   calibrarGY61();
@@ -498,14 +544,13 @@ float leerBateria() {
 }
 
 void leerSensores(TGLectura& l) {
-  // Inicializar siempre en NAN para evitar envío de datos basura
   l.temp = NAN;
   l.accel = NAN;
   l.inclinacion = NAN;
   l.bat = NAN;
 
 #if SIMULAR
-  l.temp = 22.5f + random(-20, 20) / 10.0f;   // dentro del rango de la demo (20 a 25 °C)
+  l.temp = 4.0f + random(-30, 30) / 10.0f;
   if (NODO_ID == 3) l.luz = random(0, 20) == 0 ? 1 : 0;
   if (NODO_ID == 4) {
     l.accel = 1.0f + random(0, 10) / 100.0f;
@@ -514,7 +559,6 @@ void leerSensores(TGLectura& l) {
   l.bat = 3.9f;
   actualizarLedAlerta(true, BAT_OK, l.accel, l.inclinacion);
 #else
-  // Pico de |a| del muestreo continuo desde la lectura anterior.
   float picoG = picoAccelG;
   picoAccelG = 0.0f;
   lecturaPedida = false;
@@ -525,7 +569,6 @@ void leerSensores(TGLectura& l) {
   float batV = leerBateria();
   EstadoBateria estBat = clasificarBateria(batV);
 
-  // Si agregas un sensor de temperatura a este nodo, asigna l.temp aquí.
   l.bat = batV;
 
   if (!lecturaEnRango(mvX, mvY, mvZ)) {
@@ -541,34 +584,23 @@ void leerSensores(TGLectura& l) {
   float accelG = sqrtf(gX * gX + gY * gY + gZ * gZ);
   float inclinacionDeg = calcularInclinacionDeg(gZ, accelG);
 
-  // `accel` = pico desde la lectura anterior (así no se pierden los golpes).
   float accelReportadaG = (picoG > accelG) ? picoG : accelG;
 
-  // Durante el segundo de calma después de un golpe (rebotes del mismo golpe)
-  // se omite `accel` si no pasó de 3 g, para que la biblioteca no rearme la
-  // alarma y un solo golpe no dé varias alarmas. Pasado ese segundo, el
-  // muestreo continuo pide una lectura y la alarma se rearma.
   bool calmaImpacto = alarmaImpactoActiva && accelReportadaG <= TG_IMPACTO_G &&
                       (millis() - ultimoGolpeMs < TIEMPO_CALMA_IMPACTO_MS);
   l.accel = calmaImpacto ? NAN : accelReportadaG;
   if (!calmaImpacto) {
-    alarmaImpactoActiva = (accelReportadaG > TG_IMPACTO_G);  // mismo estado que la biblioteca
+    alarmaImpactoActiva = (accelReportadaG > TG_IMPACTO_G);
   }
 
-  // Alarma de orientación: mientras la inclinación pasa de 45° pero todavía
-  // no cumple los 5 s, se omite `inclinacion` en esta lectura (NAN) para que
-  // la biblioteca no dispare la alarma antes de tiempo. Ya confirmada, se
-  // manda el valor real y la biblioteca envía la alarma con código 4.
-  // Si la alarma ya está activa se manda siempre el valor real.
   bool inclinacionPendiente = (inclinacionDeg > UMBRAL_ORIENTACION_DEG) &&
                               !orientacionConfirmada && !alarmaOrientacionActiva;
   l.inclinacion = inclinacionPendiente ? NAN : inclinacionDeg;
   if (!inclinacionPendiente) {
-    // Mismo estado que lleva la biblioteca para la alarma de orientación.
     alarmaOrientacionActiva = (inclinacionDeg > UMBRAL_ORIENTACION_DEG);
   }
 
-  actualizarLedAlerta(true, estBat, accelReportadaG, inclinacionDeg);
+  actualizarLedAlerta(true, estBat, accelG, inclinacionDeg);
 
   const char *marcaIncl = inclinacionPendiente ? " (confirmando, no se envia)" : "";
   if (isnan(batV)) {
@@ -592,7 +624,7 @@ void procesarComandosSerial() {
       case 'C':
         calibrarGY61();
         reiniciarVigilanciaOrientacion();
-        ejesLeidos = 0;       // se descartan las muestras con los offsets anteriores
+        ejesLeidos = 0;
         picoAccelG = 0.0f;
         break;
       case 'b':
@@ -617,14 +649,20 @@ void setup() {
   Serial.println(F("\n[INIT] Nodo Sensor ThermaGuard-IoT (GY-61 + Bateria)"));
   Serial.println(F("[CMD] Monitor Serie: 'c'=calibrar | 'b'=bateria | 'w'=red"));
 
-  if (NODO_ID != 4) {
-    Serial.printf("[WARN] NODO_ID=%d en config.h (el contrato asigna NODO_ID=4 a este nodo).\n", NODO_ID);
-  }
-  if (strlen(WIFI_SSID) == 0 || strcmp(WIFI_SSID, "TU_RED_WIFI_2_4GHZ") == 0) {
-    Serial.println(F("[WARN] Actualiza WIFI_SSID y WIFI_PASS en config.h antes de conectar."));
-  }
-
   iniciarSensores();
+
+  onWifiDisc = WiFi.onStationModeDisconnected([](const WiFiEventStationModeDisconnected &e) {
+    ultimoMotivoWifi = e.reason;
+  });
+
+  // Ajustes de estabilidad Wi-Fi para redes empresariales (Tec-IoT)
+  WiFi.persistent(false);
+  WiFi.disconnect(false);
+  delay(100);
+  WiFi.mode(WIFI_STA);
+  WiFi.setSleepMode(WIFI_NONE_SLEEP);
+  WiFi.setPhyMode(WIFI_PHY_MODE_11G);
+  WiFi.setOutputPower(8.5f);
 
   TGConfig cfg{};
   cfg.nodoId      = NODO_ID;
@@ -637,10 +675,21 @@ void setup() {
   memcpy(cfg.macRespaldo, macResp, 6);
 
   nodoIniciado = nodo.begin(cfg, leerSensores);
+
+  // Reaplicar modo sin suspensión y calibrar ya con el radio Wi-Fi activo en batería
+  WiFi.setSleepMode(WIFI_NONE_SLEEP);
+  WiFi.setPhyMode(WIFI_PHY_MODE_11G);
+  WiFi.setOutputPower(8.5f);
+
+#if !SIMULAR
+  calibrarGY61();
+#endif
+
   if (!nodoIniciado) {
-    Serial.println(F("[ERROR] nodo.begin() fallo. Revisa config.h (Wi-Fi 2.4 GHz, MACs y NODO_ID)."));
+    Serial.println(F("[ERROR] nodo.begin() fallo. Revisa config.h."));
     digitalWrite(LED_ALERTA, HIGH);
   } else {
+    digitalWrite(LED_ALERTA, LOW);
     Serial.println(F("[INIT] ThermaGuard iniciado correctamente."));
   }
 
@@ -649,10 +698,10 @@ void setup() {
 
 void loop() {
   if (nodoIniciado) {
-    nodo.loop();  // Sin delay() largos: Wi-Fi, MQTT y ESP-NOW dependen de esto
+    nodo.loop();
   }
-  muestrearAcelerometro();  // Lectura continua: picos de |a| y golpes > 3 g -> alarma código 3
-  vigilarOrientacion();     // Inclinación > 45° por más de 5 s -> alarma código 4
+  muestrearAcelerometro();
+  vigilarOrientacion();
   monitorearRed();
   procesarComandosSerial();
 }

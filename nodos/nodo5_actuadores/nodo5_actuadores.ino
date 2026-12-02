@@ -31,12 +31,14 @@
 //   [ACT] >>> SUENA: <qué alarma, de qué nodo y por qué>   cuando empieza a sonar
 //   [ACT] <<< SILENCIO                                     cuando se calla
 //   [EST] cada 3 s: qué está sonando, nivel real de los pines y alarmas activas
+//   [RED] cada 3 s: Wi-Fi, canal, señal, MQTT y hora. Si MQTT no está conectado,
+//         el nodo 5 no aparece en línea en el tablero aunque los buzzers suenen.
 //   Si los buzzers suenan pero [EST] dice "silencio" y D5=LOW, el ruido NO viene
 //   de una alarma: revisar el cableado o BUZZER_NIVEL_ENCENDIDO.
 //   [INIT] Motivo del ultimo reinicio: si dice "Power On" o "External System" sin
 //   que nadie haya desconectado la placa, fue una caída de voltaje.
 //
-// Requiere ThermaGuard 3.4.2 en esta placa (los nodos 1 a 4 pueden seguir en 3.4.1).
+// Requiere ThermaGuard 3.4.3 en esta placa (los nodos 1 a 4 pueden seguir en 3.4.1).
 //
 // Al arrancar imprime por Serial su MAC: esa es la que va en MAC_ACTUADORES
 // del config.h de los nodos sensores.
@@ -84,6 +86,10 @@ bool orientacionActiva = false;   // el contenedor sigue inclinado (nodo 4)
 bool buzzersEncendidos = false;   // buzzers y LEDs (van siempre juntos)
 unsigned long tCambioBuzzerMs = 0;
 unsigned long ultimoEstadoMs = 0;
+
+// Último motivo de desconexión del Wi-Fi (código del SDK), para el diagnóstico.
+WiFiEventHandler alDesconectarWifi;
+volatile uint8_t motivoWifi = 0;
 
 // Motivo de cada sonido, para imprimirlo en el Serial.
 char motivoApertura[80] = "";
@@ -153,6 +159,23 @@ void imprimirEstado() {
   imprimirPines();
   Serial.printf(" | apertura activa: %s | orientacion activa: %s\n",
                 aperturaActiva ? "SI" : "no", orientacionActiva ? "SI" : "no");
+
+  // Red: sin esto no llega nada al tablero (los buzzers funcionan igual por ESP-NOW).
+  if (WiFi.status() == WL_CONNECTED) {
+    Serial.printf("[RED] Wi-Fi conectado | canal %d%s | AP %s | RSSI %d dBm | IP %s | MQTT: %s | hora NTP: %s | pendientes: %u\n",
+                  WiFi.channel(), WiFi.channel() == TG_CANAL_ESPNOW ? "" : " (NO es el de ESP-NOW!)",
+                  WiFi.BSSIDstr().c_str(), WiFi.RSSI(), WiFi.localIP().toString().c_str(),
+                  nodo.mqttConectado() ? "conectado" : "NO conectado",
+                  nodo.relojSincronizado() ? "si" : "no", (unsigned)nodo.pendientes());
+  } else {
+    uint8_t m = motivoWifi;
+    const char *pista = (m == 202) ? "la red rechazo la autenticacion (contrasena o MAC bloqueada)"
+                      : (m == 15 || m == 204 || m == 2) ? "fallo el intercambio de llaves (revisar WIFI_PASS)"
+                      : (m == 201) ? "no encuentra la red (WIFI_SSID o senal)"
+                      : (m == 0) ? "todavia sin intento" : "ver codigo";
+    Serial.printf("[RED] Wi-Fi NO conectado (estado %d, motivo %u: %s) | MQTT: NO conectado\n",
+                  (int)WiFi.status(), m, pista);
+  }
 }
 
 // ---------------- CONTROL DE ACTUADORES ----------------
@@ -308,6 +331,8 @@ void setup() {
   Serial.println();
   Serial.println("[INIT] Nodo 5 (actuadores) arrancando");
   Serial.printf("[INIT] Motivo del ultimo reinicio: %s\n", ESP.getResetReason().c_str());
+  Serial.printf("[INIT] MAC de esta placa: %s (debe ser la MAC_ACTUADORES de los nodos 1 a 4)\n",
+                WiFi.macAddress().c_str());
   Serial.print("[INIT] Buzzers:");
   for (uint8_t i = 0; i < NUM_BUZZERS; i++) Serial.printf(" %s", nombrePin(pinesBuzzer[i]));
   Serial.printf(" (encienden con %s) | LEDs:", textoNivel(BUZZER_NIVEL_ENCENDIDO));
@@ -325,6 +350,15 @@ void setup() {
   cfg.wifiSsid    = WIFI_SSID;
   cfg.wifiPass    = WIFI_PASS;
   cfg.intervaloMs = INTERVALO_MS;
+  // Tec-IoT tiene puntos de acceso en varios canales (el nodo 5 llegó a amarrarse
+  // a uno en el canal 1). ESP-NOW necesita el canal de los demás nodos: solo se
+  // conecta a un punto de acceso en el canal 6 (ThermaGuard 3.4.3).
+  cfg.canalWifi   = TG_CANAL_ESPNOW;
+
+  alDesconectarWifi = WiFi.onStationModeDisconnected([](const WiFiEventStationModeDisconnected &e) {
+    motivoWifi = e.reason;
+  });
+  Serial.printf("[INIT] Wi-Fi: SSID \"%s\", contrasena de %u caracteres\n", WIFI_SSID, (unsigned)strlen(WIFI_PASS));
 
   nodo.alTerminar(terminar);
   // Solo se registran (dashboard), no suenan:

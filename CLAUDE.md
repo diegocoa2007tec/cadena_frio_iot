@@ -29,4 +29,4 @@ Cómo hacerlo:
 - Pide el OK antes de escribir en el archivo.
 - Escribe solo en el `CONTEXTO.md` local. Para subirlo, el usuario escribe `actualizar`; no lo subas por tu cuenta.
 - No propongas cosas triviales ni cosas que ya estén en el archivo. Si algo nuevo contradice lo que ya dice el archivo, menciónalo en la propuesta.
-- Nada de secretos (contraseñas, tokens, el `TOPIC_PREFIX` real, URLs privadas).
+- Nada del proyecto es secreto (decisión 17 del contexto), pero no se escriben contraseñas, tokens ni API keys.

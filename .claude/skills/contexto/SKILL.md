@@ -15,7 +15,7 @@ Modo pedido: `$ARGUMENTS` (si viene vacío, sale de la palabra del usuario).
 - Solo se toca `CONTEXTO.md`. Nunca hacer commit, push, stash, reset ni checkout de otros archivos, nunca `git pull` del repo entero y nunca cambiar de rama.
 - Se sube directo a `main` en `origin`, sin PR. Nunca usar `--force`.
 - Todo lo que no se pueda decidir sin el usuario se pregunta con **AskUserQuestion**. No elegir en silencio entre dos versiones que se contradicen.
-- Nunca subir secretos (contraseñas, tokens, el `TOPIC_PREFIX` real, IPs o URLs privadas). Si aparece uno, avisar y preguntar antes de seguir.
+- Por decisión del equipo, nada del proyecto es secreto: el `TOPIC_PREFIX`, las IPs, las MACs y los links sí pueden ir. Lo único que no se sube son contraseñas, tokens y API keys; si aparece una, avisar y preguntar antes de seguir.
 - El shell no guarda variables entre comandos: cada bloque vuelve a calcular `D`.
 
 ## Paso 1: traer las tres versiones

@@ -33,9 +33,9 @@ describe("temperaturaCaja", () => {
 
   it("sin ninguno en línea usa la lectura más reciente y lo marca", () => {
     const off = (id) => nodo(id, { en_linea: false });
-    const r = temperaturaCaja([{ nodo_id: 1, valor: 26.1, ts_nodo: "2026-11-28T20:00:00.000Z" }, temps[1]],
+    const r = temperaturaCaja([{ nodo_id: 1, valor: 28.1, ts_nodo: "2026-11-28T20:00:00.000Z" }, temps[1]],
       cinco({ 1: off(1), 2: off(2) }));
-    expect(r).toMatchObject({ nodo_id: 1, valor: 26.1, fuera: true, despierto: false });
+    expect(r).toMatchObject({ nodo_id: 1, valor: 28.1, fuera: true, despierto: false });
   });
 
   it("sin lecturas de los nodos 1 y 2", () => {
@@ -69,16 +69,16 @@ describe("veredicto", () => {
   it("todo en orden, con el nodo 2 en modo dormir", () => {
     const v = veredicto({ ultimaTemp: temps, nodos: cinco({ 2: nodo(2, { en_linea: false, ultimo_mensaje: null }) }) });
     expect(v.nivel).toBe("bien");
-    expect(v.partes).toEqual(["Caja en 20–25 °C", "4 de 4 nodos reportando"]);
+    expect(v.partes).toEqual(["Caja en 20–27 °C", "4 de 4 nodos reportando"]);
   });
 
   it("caja fuera de rango y sin comunicación son alerta", () => {
     const v = veredicto({
-      ultimaTemp: [{ nodo_id: 1, valor: 26.13, ts_nodo: "2026-11-28T20:09:00.000Z" }],
+      ultimaTemp: [{ nodo_id: 1, valor: 28.13, ts_nodo: "2026-11-28T20:09:00.000Z" }],
       nodos: [nodo(1), nodo(4, { en_linea: false, sin_comunicacion: { activa: true, ts: "x", umbral: 35 } })],
     });
     expect(v.nivel).toBe("alerta");
-    expect(v.partes).toEqual(["Caja a 26.1 °C (Nodo 1 · Temperatura 1)", "Nodo 4 · Impacto sin comunicación"]);
+    expect(v.partes).toEqual(["Caja a 28.1 °C (Nodo 1 · Temperatura 1)", "Nodo 4 · Impacto sin comunicación"]);
   });
 
   it("la temperatura de los nodos 3 y 4 no cuenta para la caja", () => {

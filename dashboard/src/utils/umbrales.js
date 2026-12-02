@@ -13,14 +13,14 @@
 // =====================================================================
 
 // ------------------------------------------------------------ temperatura (°C)
-// Rango seguro: 20 a 25 °C (igual que TG_TEMP_ALARMA_MIN/MAX de la librería
-// ThermaGuard). Dentro del rango hay un margen de 0.5 °C junto a cada límite
+// Rango seguro: 20 a 27 °C (la librería ThermaGuard alarma con 20 a 25 °C
+// en TG_TEMP_ALARMA_MIN/MAX). Dentro del rango hay un margen de 0.5 °C junto a cada límite
 // que se marca como "Cerca del límite".
 export const TEMPERATURA = {
   MIN: 20.0,          // por debajo: fuera de rango
-  MAX: 25.0,          // por encima: fuera de rango
+  MAX: 27.0,          // por encima: fuera de rango
   NORMAL_MIN: 20.5,   // de 20.0 a < 20.5: cerca del límite
-  NORMAL_MAX: 24.5,   // de > 24.5 a 25.0: cerca del límite
+  NORMAL_MAX: 26.5,   // de > 26.5 a 27.0: cerca del límite
 };
 
 /** El rango para los textos: "20–25 °C". */

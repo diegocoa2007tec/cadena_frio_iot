@@ -27,7 +27,7 @@ router = APIRouter(tags=["Consultas"])
 
 NODO_ACTUADORES = 5            # el que publica sin_comunicacion (contrato v3)
 ESTADO_LWT = "desconexion_anormal"
-TEMP_MIN, TEMP_MAX = 20.0, 25.0  # rango de alarma (TG_TEMP_ALARMA_MIN/MAX de la librería)
+TEMP_MIN, TEMP_MAX = 20.0, 27.0  # rango seguro del dashboard (la librería alarma con 20 a 25)
 VENTANA_24H = timedelta(hours=24)
 
 # Lista blanca de intervalos para /series: formato de DATE_FORMAT (va como
@@ -347,7 +347,7 @@ def estados(
     summary="Resumen para la portada del dashboard",
     description=(
         "- `nodos_en_linea`: mismo criterio que /api/nodos/estado.\n"
-        "- `temp_fuera_rango_24h`: lecturas de temp < 20 o > 25 °C recibidas en las últimas 24 h "
+        "- `temp_fuera_rango_24h`: lecturas de temp < 20 o > 27 °C recibidas en las últimas 24 h "
         "(por ts_recepcion), total y por nodo.\n"
         "- `alarmas_24h`: alarmas recibidas en las últimas 24 h, por tipo.\n"
         "- `ultima_temp`: la última temp de cada nodo (por ts_nodo)."

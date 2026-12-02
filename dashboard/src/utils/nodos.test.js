@@ -73,13 +73,13 @@ describe("modo dormir (nodos 1 y 2 por turnos)", () => {
   });
 });
 
-describe("fueraDeRango (20 a 25 °C)", () => {
-  it("20 y 25 están dentro; justo afuera no", () => {
+describe("fueraDeRango (20 a 27 °C)", () => {
+  it("20 y 27 están dentro; justo afuera no", () => {
     expect(fueraDeRango(20)).toBe(false);
-    expect(fueraDeRango(25)).toBe(false);
+    expect(fueraDeRango(27)).toBe(false);
     expect(fueraDeRango(22.6)).toBe(false);
     expect(fueraDeRango(19.99)).toBe(true);
-    expect(fueraDeRango(25.01)).toBe(true);
+    expect(fueraDeRango(27.01)).toBe(true);
     expect(fueraDeRango(5)).toBe(true);
   });
 

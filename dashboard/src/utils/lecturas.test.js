@@ -4,9 +4,9 @@ import {
 } from "./lecturas.js";
 
 describe("columna Lectura", () => {
-  it("temperatura: valor y si está en 20–25 °C", () => {
+  it("temperatura: valor y si está en 20–27 °C", () => {
     expect(lecturaTemperatura(22.43)).toEqual({ valor: "22.4 °C", estado: { nivel: "bien", texto: "En rango" } });
-    expect(lecturaTemperatura(25.2).estado).toEqual({ nivel: "alerta", texto: "Fuera de rango" });
+    expect(lecturaTemperatura(27.2).estado).toEqual({ nivel: "alerta", texto: "Fuera de rango" });
     expect(lecturaTemperatura(null)).toBeNull();
   });
 

@@ -11,4 +11,4 @@
 #define PINES_BUZZER   {D1, D2, D5, D6}
 #define BUZZER_NIVEL_ENCENDIDO HIGH  // LOW si la etapa de conmutación enciende con LOW
 
-#define DURACION_MS    5000          // cuánto suenan las alarmas que no son de orientación
+#define DURACION_MS    5000          // cuánto suena la alarma de temperatura

@@ -10,7 +10,7 @@ Por decisión del equipo, nada del proyecto se trata como secreto: el TOPIC_PREF
 
 | # | Tema | Decisión |
 | --- | --- | --- |
-| 1 | Versión de la librería | ThermaGuard 3.4.2 es la oficial y la última. Es la que trae `ThermaGuard7.zip` (su `library.properties` dice `version=3.4.2`). La 3.4.1 solo cambió el nodo 2 (escucha hasta 10 s, antes 4 s) y la 3.4.2 solo cambia el nodo 5 (retoma por latido las alarmas que seguían activas). Los nodos 1, 3 y 4 pueden seguir con la 3.4.0; falta reinstalar la librería en los nodos 2 y 5 (sección 18). |
+| 1 | Versión de la librería | ThermaGuard 3.4.3 es la oficial y la última. Es la que trae `ThermaGuard8.zip` (su `library.properties` dice `version=3.4.3`). La 3.4.1 solo cambió el nodo 2 (escucha hasta 10 s, antes 4 s), la 3.4.2 solo el nodo 5 (retoma por latido las alarmas que seguían activas) y la 3.4.3 agrega `cfg.canalWifi`, que hoy solo usa el nodo 5. Los nodos 1, 3 y 4 pueden seguir con la 3.4.0; falta reinstalar la librería en los nodos 2 y 5 (sección 18). |
 | 2 | Rango de la alarma de temperatura | 20 a 25 °C, porque las pruebas y la demo son a temperatura ambiente (no hay caja fría). El 2 a 8 °C de las vacunas solo se menciona como el caso real. Desde el 2 de diciembre la alarma de los nodos sigue en 20 a 25 °C, pero el tablero y `/api/resumen` marcan fuera de rango arriba de 27 °C (856cffe). |
 | 3 | Alarmas sin red | Se queda el comportamiento de la 3.4: las alarmas se guardan en LittleFS y la telemetría y los estados solo en la cola de RAM. Se definió que no importa guardar lo que no es alarma. |
 | 4 | Sonidos del nodo 5 | Los de Toño (sección 6.9). |
@@ -20,7 +20,7 @@ Por decisión del equipo, nada del proyecto se trata como secreto: el TOPIC_PREF
 | 8 | Nodo 2 | La versión de Toño, con el sensor ya definido: DHT11, y manda `temp`, `hum` y `bat`. |
 | 9 | Nodo 4 | La descripción técnica de Toño: se probó en placa el 1 de diciembre y el acelerómetro es un ADXL335 leído con un multiplexor SN74HC4852N (el modelo que trae el encabezado del código de Carlos). El código lo hizo Carlos, con algo de asesoría de Toño. |
 | 10 | Autoría | La de Toño: la librería ThermaGuard y el contrato de comunicación son de Toño. El nodo 4 es de Carlos (decisión 9). |
-| 11 | Canal 6 de ESP-NOW | Confirmado por Diego en la red Tec-IoT. |
+| 11 | Canal 6 de ESP-NOW | Confirmado por Diego en la red Tec-IoT. Pero Tec-IoT tiene puntos de acceso en varios canales y el nodo 5 llegó a conectarse a uno en el canal 1; desde la 3.4.3 el nodo 5 solo se conecta a un punto de acceso del canal 6 (`cfg.canalWifi`, sección 6.5). |
 | 12 | Profesores | Los dos son profesores del bloque: Luis Ricardo Salgado Garza (hardware) y Francisco Peña Martínez (software). Ya están en la portada del Google Doc. |
 | 13 | Documento de entrega | Toño y Diego (y sus agentes) escriben directo en el mismo Google Doc "Entregable 4". |
 | 14 | Numeración del reporte | La del Google Doc es la oficial (sección 15). El esqueleto anterior de Toño queda sin efecto. |
@@ -93,11 +93,11 @@ Ruta local: los nodos sensores le hablan directo al nodo 5 por ESP-NOW en el can
 - `firmware/`: obsoleto. Era el firmware de referencia anterior; lo reemplazó la librería ThermaGuard.
 - `docs/`.
 - `pruebas/`: scripts para Windows (`correr_pruebas.ps1`, `prueba4_mqtt.ps1`, `publicar_prueba.ps1`) y Linux (`correr_pruebas.sh`).
-- `ThermaGuard7.zip`: la 3.4.2, subido por Toño el 2 de diciembre a las 00:16 (224128d). Carlos borró `ThermaGuard6.zip` (la 3.4.1) en ae39582. Antes, c65da4a borró `ThermaGuard5.zip` (la 3.4.0, subida en 15210f6) y 7893933 subió el 6. Ese día también se borraron `ThermaGuard3.zip` (3.2.0, en a55b2ff) y un `ThermaGuard4.zip` que estuvo poco tiempo. El `ThermaGuard.zip` viejo (3.1.0) ya no está.
+- `ThermaGuard8.zip`: la 3.4.3, subido por Toño el 2 de diciembre (5f5a564); en 840e9ae borró `ThermaGuard7.zip` (la 3.4.2, subido el 2 de diciembre a las 00:16 en 224128d). Carlos borró `ThermaGuard6.zip` (la 3.4.1) en ae39582. Antes, c65da4a borró `ThermaGuard5.zip` (la 3.4.0, subida en 15210f6) y 7893933 subió el 6. Ese día también se borraron `ThermaGuard3.zip` (3.2.0, en a55b2ff) y un `ThermaGuard4.zip` que estuvo poco tiempo. El `ThermaGuard.zip` viejo (3.1.0) ya no está.
 - `DESPLIEGUE_SERVIDOR.md` y los scripts para iniciar los servicios.
 - `CONTEXTO.md` (este archivo), `CLAUDE.md` y `.claude/skills/contexto/`: el contexto compartido y la skill de Claude Code que lo sincroniza.
 
-**Carpeta `nodos/`** (desde el commit 74229f9): una carpeta por nodo (`nodo1_temperatura`, `nodo2_respaldo`, `nodo3_luz`, `nodo4_acelerometro`, `nodo5_actuadores`). Cada una tiene su `.ino` y un `config.example.h`; cada quien lo copia a `config.h`, que está en `.gitignore` y lleva la contraseña del Wi-Fi. `nodos/README.md` explica cómo instalar la librería, copiar el config y subir el código, con la nota del canal 6; en las líneas 13 y 17 todavía dice `ThermaGuard.zip` (debe decir `ThermaGuard7.zip`).
+**Carpeta `nodos/`** (desde el commit 74229f9): una carpeta por nodo (`nodo1_temperatura`, `nodo2_respaldo`, `nodo3_luz`, `nodo4_acelerometro`, `nodo5_actuadores`). Cada una tiene su `.ino` y un `config.example.h`; cada quien lo copia a `config.h`, que está en `.gitignore` y lleva la contraseña del Wi-Fi. `nodos/README.md` explica cómo instalar la librería, copiar el config y subir el código, con la nota del canal 6; en las líneas 13 y 17 todavía dice `ThermaGuard.zip` (debe decir `ThermaGuard8.zip`).
 
 **Compilación:** en 74229f9 los 5 nodos compilaban (con la 3.2, también con `BAT_CONECTADA 1` y `SIMULAR 1`). En el commit 20a9c2b (subido como Tonitosilva, "muestreo del acelerómetro") quedó en la línea 2 del nodo 4, fuera de un comentario, basura de un copiar y pegar que daba el error `stray '\302'`. Se quitó el 1 de diciembre (5803103 y b4bbe0b): el archivo ya empieza con un comentario limpio. El nodo 4 ya corre con la 3.4 en la placa (prueba del 1 de diciembre).
 
@@ -125,7 +125,9 @@ Ruta local: los nodos sensores le hablan directo al nodo 5 por ESP-NOW en el can
 - 9425f5c: Toño agrega un antirrebote al nodo 3 (200 ms para abrir y 1 s para cerrar).
 - 224128d y ae39582: se cambia `ThermaGuard6.zip` (3.4.1) por `ThermaGuard7.zip` (3.4.2).
 - b851435 y fdea4bf (Toño, 2 de diciembre): el nodo 5 suena igual para apertura y orientación y ya no suena con la temperatura (decisión 23).
-- Pendiente: corregir el nombre del zip en `nodos/README.md` (debe ser `ThermaGuard7.zip`).
+- 840e9ae y 5f5a564 (Toño, 2 de diciembre): se cambia `ThermaGuard7.zip` (3.4.2) por `ThermaGuard8.zip` (3.4.3).
+- 17253cc (Toño, 2 de diciembre): el nodo 5 usa `cfg.canalWifi` (3.4.3) e imprime el diagnóstico del Wi-Fi.
+- Pendiente: corregir el nombre del zip en `nodos/README.md` (debe ser `ThermaGuard8.zip`).
 
 **Cuentas de GitHub:** se sube con la cuenta del Tec de Diego (diegocoa2007tec); después de subir, `gh` se regresa a su cuenta personal (diegocoa2007). Los compañeros usan sus cuentas del Tec y suben por pull request o directo a `main`.
 
@@ -137,7 +139,7 @@ Ruta local: los nodos sensores le hablan directo al nodo 5 por ESP-NOW en el can
 
 - NodeMCU 1.0 (ESP-12E, ESP8266), core esp8266 3.1.2, placa `esp8266:esp8266:nodemcuv2`. No se usa ESP32-CAM.
 - Wi-Fi Tec-IoT (2.4 GHz). Las MAC de las placas están registradas en la red.
-- Todas las placas llevan la librería ThermaGuard 3.4 (la última es la 3.4.2, archivo `ThermaGuard7.zip`; la 3.4.1 solo cambia el nodo 2 y la 3.4.2 solo el nodo 5). Tienen que tenerla las cinco: si una se queda en una versión anterior a la 3.2, el nodo 5 da por terminadas sus alarmas en el siguiente latido.
+- Todas las placas llevan la librería ThermaGuard 3.4 (la última es la 3.4.3, archivo `ThermaGuard8.zip`; la 3.4.1 solo cambia el nodo 2, la 3.4.2 solo el nodo 5 y la 3.4.3 agrega `cfg.canalWifi`, que solo usa el nodo 5). Tienen que tenerla las cinco: si una se queda en una versión anterior a la 3.2, el nodo 5 da por terminadas sus alarmas en el siguiente latido.
 - Alimentación: los nodos 1 a 4 con una celda 18650 y un regulador HT7333; el nodo 5 con un powerbank de 50,000 mAh por micro-USB (sección 13).
 - MAC del nodo 5: 24:D7:EB:FB:6A:2A. Va en `MAC_ACTUADORES` de los nodos 1 a 4. Ya hay estados `actuando:apertura` en la base, así que el nodo 5 sí recibe por ESP-NOW.
 - MAC del nodo 2: 08:3A:8D:D3:8E:3F. Va en `MAC_RESPALDO` del nodo 1. Los nodos 3 y 4 tienen `MAC_RESPALDO` en ceros.
@@ -221,6 +223,7 @@ Sketch de Toño del 1 de diciembre (`nodo5_actuadores.ino` y su `config.h`):
 - Al sonar publica el estado `actuando:<tipo>` e imprime en el Serial `ALERTA <tipo> (nodo N, valor X)`.
 - Alarmas retomadas (8a8ea63, con la librería 3.4.2): si el nodo 5 se reinicia, el siguiente latido le avisa qué alarmas siguen activas y `actuar()` llega con `valor` en NAN. La apertura y la orientación vuelven a sonar. La temperatura ya no suena (decisión 23), así que tampoco se retoma.
 - Al arrancar imprime `[INIT] Motivo del ultimo reinicio: ...` (`ESP.getResetReason()`).
+- Wi-Fi (17253cc, pide la librería 3.4.3): `cfg.canalWifi = TG_CANAL_ESPNOW`, así que solo se conecta a un punto de acceso de Tec-IoT en el canal 6 (llegó a amarrarse a uno en el canal 1, y en otro canal no oye a los nodos por ESP-NOW). Cada 3 s imprime una línea `[RED]` con Wi-Fi, canal, punto de acceso, RSSI, IP, MQTT, hora NTP y pendientes; sin Wi-Fi, imprime el motivo de la desconexión con una pista (contraseña, MAC bloqueada o red no encontrada). Al arrancar imprime su MAC y el largo de la contraseña. Si MQTT no está conectado, el nodo 5 no sale en línea en el tablero aunque los buzzers suenen.
 - Usa `nodo.alTerminar(fin)` para dejar de sonar cuando la alarma termina (o cuando el nodo pierde comunicación) y `nodo.sinActuar(...)` para temperatura, impacto, batería y `sin_comunicacion` (se registran pero no suenan ni publican `actuando`). La temperatura entró a `sinActuar` el 2 de diciembre (decisión 23).
 - La placa del nodo 5 es una NodeMCU de otra versión: necesitó driver USB CH340 o CP210x para que apareciera su puerto COM.
 - Alimentación: un powerbank de 50,000 mAh conectado directo al micro-USB de la NodeMCU, sin regulador (decisión 5).
@@ -237,11 +240,11 @@ Prueba del 2 de diciembre (00:14): con los buzzers en VU suenan más fuerte, per
 
 Los sonidos están en la sección 6.9.
 
-## 6. Librería ThermaGuard 3.4.2
+## 6. Librería ThermaGuard 3.4.3
 
 ### 6.1 Instalación y requisitos
 
-- El archivo es `ThermaGuard7.zip`. Por dentro trae la carpeta `ThermaGuard/` con la versión 3.4.2 (el 7 es solo el nombre del archivo).
+- El archivo es `ThermaGuard8.zip`. Por dentro trae la carpeta `ThermaGuard/` con la versión 3.4.3 (el 8 es solo el nombre del archivo).
 - Para instalarla o actualizarla en una compu: borrar la carpeta `ThermaGuard` de `Documentos/Arduino/libraries` y volver a agregar el zip con Sketch > Include Library > Add .ZIP Library. Los sketches no se tocan.
 - Librerías adicionales: MQTT de Joel Gaehwiler (256dpi), DHT sensor library de Adafruit y Adafruit Unified Sensor (las dos de Adafruit para los nodos con DHT11).
 - Ya vienen en el core: ESP8266WiFi, espnow, user_interface, LittleFS y time.
@@ -255,6 +258,7 @@ Los sonidos están en la sección 6.9.
 - `actuar(tipo, origen, valor)`: función que escribe el programador del nodo 5. Desde la 3.4.2, `valor` en NAN quiere decir alarma retomada por latido.
 - `nodo.alTerminar(fin)`: en el nodo 5, se llama cuando una alarma termina o cuando el nodo pierde comunicación (desde la 3.2).
 - `nodo.sinActuar(tipo)`: en el nodo 5, deja un tipo sin sonido (desde la 3.3).
+- `cfg.canalWifi`: canal del punto de acceso al que se conecta el nodo (desde la 3.4.3). En 0, que es el valor por omisión, se conecta a cualquiera, como antes.
 
 ### 6.3 Historial de versiones
 
@@ -266,6 +270,7 @@ Los sonidos están en la sección 6.9.
 - **3.4:** sin red, las alarmas se guardan en LittleFS (hasta 200). Antes de la 3.4 en LittleFS solo estaban `seq` y `aseq`. Agrega el estado `dormido` antes de un deep sleep.
 - **3.4.1 (1 de diciembre):** el nodo 2 escucha hasta 10 s (antes 4 s) cada vez que despierta; se corta en cuanto llega el latido.
 - **3.4.2 (2 de diciembre):** solo cambia `tg_actuadores` (nodo 5). Si un latido trae una alarma activa que el nodo 5 no tenía (se reinició o se perdió el mensaje de alarma), la retoma: llama `actuar(tipo, origen, NAN)` y publica `actuando:<tipo>`. Los tipos en `sinActuar` (desde el 2 de diciembre también la temperatura) solo quedan en el log. Sin compilar todavía cuando se subió.
+- **3.4.3 (2 de diciembre, `ThermaGuard8.zip`):** agrega `cfg.canalWifi`. Con un canal (por ejemplo `TG_CANAL_ESPNOW`), el nodo busca la red solo en ese canal y se conecta al punto de acceso más fuerte de ahí; si pasa 1 minuto sin conexión, vuelve a buscar. Si no hay ninguno en ese canal, se conecta a cualquiera y lo avisa por Serial. En 0 todo queda igual que antes. Al conectarse imprime también el punto de acceso (BSSID).
 
 ### 6.4 MQTT y operación sin red
 
@@ -280,7 +285,7 @@ Los sonidos están en la sección 6.9.
 
 ### 6.5 ESP-NOW
 
-- Canal 6 (`TG_CANAL_ESPNOW`), confirmado por Diego en Tec-IoT. El ESP8266 tiene un solo radio, así que el canal de ESP-NOW tiene que ser el del access point. Cada placa imprime `Wi-Fi conectado, canal X` y avisa si no es el 6; si cambiara, se cambia `TG_CANAL_ESPNOW` en todas.
+- Canal 6 (`TG_CANAL_ESPNOW`), confirmado por Diego en Tec-IoT. El ESP8266 tiene un solo radio, así que el canal de ESP-NOW tiene que ser el del access point. Cada placa imprime `Wi-Fi conectado, canal X` y avisa si no es el 6; si cambiara, se cambia `TG_CANAL_ESPNOW` en todas. Tec-IoT tiene puntos de acceso en varios canales: con `cfg.canalWifi = TG_CANAL_ESPNOW` (3.4.3) el nodo se conecta solo a uno del canal 6. Hoy solo lo usa el nodo 5.
 - Los sensores mandan unicast a la MAC del nodo 5 (con reintentos a nivel radio). El nodo 1 además manda cada mensaje a la MAC del nodo 2.
 - Tipos de mensaje: 1 = latido (cada ciclo, con horario fijo) y 2 = alarma. La alarma sale primero por ESP-NOW y después por MQTT.
 - En los latidos, `tipoAlarma` lleva un bit por cada alarma activa en el nodo: bit 0 temperatura hasta bit 4 bateria (`TG_BIT_ALARMA`); 0 = ninguna. El nodo 5 lo compara contra las alarmas que recibió para saber cuándo terminó cada una.
@@ -666,7 +671,7 @@ Estado al 1 de diciembre en la noche. "Lleno" quiere decir que ya tiene texto; "
 
 | Sección | Estado | Qué debe llevar o qué falta |
 | --- | --- | --- |
-| 3.1 Aspectos comunes a los nodos | Vacío | NodeMCU 1.0, alimentación común, librería ThermaGuard 3.4.2 |
+| 3.1 Aspectos comunes a los nodos | Vacío | NodeMCU 1.0, alimentación común, librería ThermaGuard 3.4.3 |
 | 3.2 Nodo 1: temperatura | Vacío | Tablas 3 y 4, Figuras 2 a 4 |
 | 3.3 Nodo 2: temperatura respaldo | Vacío | Tablas 5 y 6, Figuras 5 a 7; explicar deep sleep (D0 a RST), despertar antes del latido y condiciones del relevo |
 | 3.4 Nodo 3: luz | Vacío | Tablas 7 y 8, Figuras 8 a 10; umbral de luz e histéresis en el nodo |
@@ -800,7 +805,7 @@ El video dura de 6 a 8 minutos y participan los cinco. Contenido mínimo: presen
 
 ## 18. Pendientes y cosas por confirmar
 
-Ya se resolvieron y no van aquí: la alimentación del nodo 5 (powerbank), la versión de la librería (3.4.2 en `ThermaGuard7.zip`), los client IDs (revisados contra el código), el estado `dormido` (está desde la 3.4), la autoría del nodo 4 (Carlos), los reguladores (4, uno por nodo del 1 al 4), los profesores en la portada (ya están), el modelo del LDR (GL5516), cómo se conectan los LEDs y los buzzers del nodo 5, el umbral de batería baja (3.30 V, el que ya tiene la librería), `ThermaGuard7.zip` en el repo, los sketches de los nodos 3, 4 y 5 en `nodos/`, la basura del nodo 4 (ya se quitó), `leerBateria` del nodo 5 (regresa NAN), el rango de temperatura de la API y el tablero (ya es de 20 a 27 °C en el repo, 856cffe) y el multiplexor del nodo 4 (SN74HC4852N).
+Ya se resolvieron y no van aquí: la alimentación del nodo 5 (powerbank), la versión de la librería (3.4.3 en `ThermaGuard8.zip`), los client IDs (revisados contra el código), el estado `dormido` (está desde la 3.4), la autoría del nodo 4 (Carlos), los reguladores (4, uno por nodo del 1 al 4), los profesores en la portada (ya están), el modelo del LDR (GL5516), cómo se conectan los LEDs y los buzzers del nodo 5, el umbral de batería baja (3.30 V, el que ya tiene la librería), `ThermaGuard8.zip` en el repo, los sketches de los nodos 3, 4 y 5 en `nodos/`, la basura del nodo 4 (ya se quitó), `leerBateria` del nodo 5 (regresa NAN), el rango de temperatura de la API y el tablero (ya es de 20 a 27 °C en el repo, 856cffe) y el multiplexor del nodo 4 (SN74HC4852N).
 
 ### Por confirmar
 
@@ -813,10 +818,11 @@ Ya se resolvieron y no van aquí: la alimentación del nodo 5 (powerbank), la ve
 
 ### Código y repo
 
-- Corregir el nombre del zip en las líneas 13 y 17 de `nodos/README.md`: dicen `ThermaGuard.zip` y debe ser `ThermaGuard7.zip`.
-- Reinstalar la librería 3.4.2 (`ThermaGuard7.zip`) en las placas de los nodos 2 y 5 y volver a cargarles su sketch. Los nodos 1, 3 y 4 no cambian.
+- Corregir el nombre del zip en las líneas 13 y 17 de `nodos/README.md`: dicen `ThermaGuard.zip` y debe ser `ThermaGuard8.zip`.
+- Reinstalar la librería 3.4.3 (`ThermaGuard8.zip`) en las placas de los nodos 2 y 5 y volver a cargarles su sketch (el nodo 5 la necesita por `cfg.canalWifi`; al nodo 2 le basta la 3.4.1 o posterior). Los nodos 1, 3 y 4 no cambian.
+- Decidir si los nodos 1 a 4 también usan `cfg.canalWifi = TG_CANAL_ESPNOW`. Hoy no lo tienen: si alguno se conecta a un punto de acceso de Tec-IoT en otro canal, el nodo 5 deja de oírlo por ESP-NOW.
 - Renato sube la versión final del sketch del nodo 3, partiendo de 9425f5c (antirrebote de Toño: 200 ms para abrir y 1 s para cerrar). Cuando esté, se compila, se sube a la placa y se actualiza la sección 5.5 con sus pines, umbrales y variables.
-- Subir a la placa el sketch del nodo 5 que ya está en main (b851435 y fdea4bf, 2 de diciembre: alarmas retomadas de 8a8ea63 y decisión 23, con la temperatura en `sinActuar`, `PULSO_ON_MS` y `PULSO_OFF_MS` de 500 ms y sin `DURACION_MS`). Compilarlo primero: se escribió sin compilar.
+- Subir a la placa el sketch del nodo 5 que ya está en main (b851435 y fdea4bf, 2 de diciembre: alarmas retomadas de 8a8ea63 y decisión 23, con la temperatura en `sinActuar`, `PULSO_ON_MS` y `PULSO_OFF_MS` de 500 ms y sin `DURACION_MS`; 17253cc: `cfg.canalWifi` y la línea `[RED]`, con la librería 3.4.3). Compilarlo primero: se escribió sin compilar.
 - Reinicios del nodo 5 (los buzzers ya están en VU y se sigue reiniciando). En este orden:
   1. Con el sketch nuevo, ver en el Monitor Serie el motivo del reinicio. "Power On" o "External System" sin desconectarlo es voltaje; "Hardware Watchdog", "Software Watchdog" o "Exception" es software.
   2. Si es voltaje: un diodo (1N4007 o 1N4148) en paralelo con los buzzers, con el cátodo a los 5 V y el ánodo al colector del 2N2222A, para el pico de la bobina al apagarlos; y un capacitor de 470 a 1000 µF entre VU y GND cerca de los buzzers.
@@ -825,7 +831,7 @@ Ya se resolvieron y no van aquí: la alimentación del nodo 5 (powerbank), la ve
 - LEDs del nodo 5 (opcional): no son los que tiran la placa. Pasarlos a un transistor desde 5 V, con una resistencia por LED (unos 100 Ω para un LED blanco a 20 mA), solo serviría para que brillen más y no forzar el pin. Si se quedan como están, el reporte justifica que van sin resistencia y con unos 12 mA (Tabla 11).
 - El rango de 20 a 27 °C ya está en el código de la API (`TEMP_MIN` y `TEMP_MAX` en `api/app/rutas/dashboard.py`) y del tablero (`TEMPERATURA` en `dashboard/src/utils/umbrales.js`). Falta actualizar la API en el servidor (de paso queda la versión que acepta `dormido`) y desplegar el tablero en Vercel.
 - Opcional: agregar `respaldo_activo:*` a la lista de estados de la API para quitar el WARNING.
-- Actualizar el PDF del contrato (sigue en v3.1) a lo que ya hace la librería (3.2 a 3.4.2), o anexar el contrato 3.4.
+- Actualizar el PDF del contrato (sigue en v3.1) a lo que ya hace la librería (3.2 a 3.4.3), o anexar el contrato 3.4.
 - Decidir qué hacer con las líneas "Co-Authored-By: Claude" de los commits antes de darles acceso a los profesores (los commits del contexto del 1 de diciembre, 013645f y b801c55, también las traen), crear el tag de entrega y dar acceso de lectura a los profesores.
 
 ### Servidor y base
@@ -838,7 +844,7 @@ Ya se resolvieron y no van aquí: la alimentación del nodo 5 (powerbank), la ve
 - Prueba del relevo: sacar de `estados_nodo` la hora del `respaldo_activo:sin_latido` que ya está en la base, o repetirla (apagar el nodo 1 y comprobar que el nodo 2 toma el control y que suena el nodo 5). Va en las secciones 4.9, 8.3 y 8.5.
 - Prueba de `sin_comunicacion` apagando el nodo 3 o el 4 (ya hay alarmas en la base; falta documentarla).
 - Probar las alarmas de temperatura con el rango 20 a 25 °C.
-- Probado el 1 de diciembre: al voltear la caja suenan los actuadores del nodo 5 y el tablero muestra la alarma; al abrir la caja el tablero muestra la apertura, pero el nodo 5 se reinicia y deja de sonar (sección 5.7). El 2 de diciembre, con los buzzers en VU, se sigue reiniciando. Falta: repetir con los sketches nuevos y la 3.4.2 en las placas, probar que la alarma de apertura se apague al cerrar (el LED está a 1 cm de la LDR y la histéresis es de 0.1 %), calibrar `bat` del nodo 3 con multímetro y sacar capturas para el reporte.
+- Probado el 1 de diciembre: al voltear la caja suenan los actuadores del nodo 5 y el tablero muestra la alarma; al abrir la caja el tablero muestra la apertura, pero el nodo 5 se reinicia y deja de sonar (sección 5.7). El 2 de diciembre, con los buzzers en VU, se sigue reiniciando. Falta: repetir con los sketches nuevos y la 3.4.3 en las placas, probar que la alarma de apertura se apague al cerrar (el LED está a 1 cm de la LDR y la histéresis es de 0.1 %), calibrar `bat` del nodo 3 con multímetro y sacar capturas para el reporte.
 - Medir la corriente de cada nodo y hacer la prueba de descarga para la sección 7.6.
 - Llenar la matriz de pruebas (Tabla 22).
 
